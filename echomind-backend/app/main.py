@@ -80,13 +80,15 @@ from .document_repository import (
     list_documents,
 )
 from .rate_limit import (
+    enforce_admin_chat_rate_limit_for_user,
     enforce_chat_rate_limit,
+    enforce_public_feedback_rate_limit,
     enforce_upload_rate_limit_for_user,
 )
 from .rag_engine import (
     get_rag_engine,
     get_rag_indexer,
-    _register_unanswered_standalone,
+    invalidate_tenant_config,
     warm_up_rag_runtime,
 )
 from .structured_logging import (
@@ -222,6 +224,12 @@ def enforce_upload_rate_limit(
     current_user: CurrentUser = Depends(get_current_user),
 ) -> None:
     enforce_upload_rate_limit_for_user(current_user.id)
+
+
+def enforce_admin_chat_rate_limit(
+    current_user: CurrentUser = Depends(get_current_user),
+) -> None:
+    enforce_admin_chat_rate_limit_for_user(current_user.id)
 
 
 def _optional_form_text(value: str | None) -> str | None:
@@ -519,13 +527,28 @@ async def public_chat(
         db=db,
         public_handoff=True,
         event_stream="text/event-stream" in accept.lower(),
+        history=_sanitized_history(request.history),
     )
+
+
+def _sanitized_history(history: list[ChatTurn]) -> list[ChatTurn]:
+    """Aplica às perguntas anteriores a mesma minimização da pergunta atual."""
+    cleaned: list[ChatTurn] = []
+    for turn in history:
+        if turn.role == "assistant":
+            cleaned.append(turn)
+            continue
+        try:
+            cleaned.append(ChatTurn(role="user", content=sanitize_public_question(turn.content)))
+        except ValueError:
+            continue
+    return cleaned
 
 
 @router_public.post(
     "/{public_slug}/unanswered", status_code=204,
     summary="Encaminha uma pergunta pública após confirmação do visitante",
-    dependencies=[Depends(enforce_chat_rate_limit)],
+    dependencies=[Depends(enforce_public_feedback_rate_limit)],
 )
 def confirm_public_unanswered(
     public_slug: str, request: PublicUnansweredRequest, db: Session = Depends(get_db),
@@ -1334,6 +1357,21 @@ def save_response_feedback(
 @router_system.get("/health")
 def health():
     return {"status": "ok", "service": "EchoMind API"}
+
+
+@router_system.get("/ready")
+def ready(response: Response, db: Session = Depends(get_db)):
+    """Prontidão: confirma que o banco responde. Não chama a Groq para não gastar cota.
+
+    ``/health`` continua sendo só liveness do processo, usado pelo Docker.
+    """
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        emit_event(event="system.readiness", status="error", stage="database", error_code=safe_error_code(exc))
+        response.status_code = 503
+        return {"status": "unavailable", "checks": {"database": "error"}}
+    return {"status": "ok", "checks": {"database": "ok"}}
 
 app.include_router(router_auth)
 app.include_router(router_chat)

@@ -200,7 +200,12 @@ confere hashes/tamanhos e emite contagens. Esses scripts não são incluídos na
 transfira o código público revisado e use uma entrada privada para a execução.
 `operations/observe_capacity.py` observa o host; `operations/measure_resources.py` e
 `operations/measure_public_chat.py` geram cargas sintéticas e não devem ser disparados em produção
-sem janela e escopo definidos. `/health` sozinho não comprova chat ou embeddings.
+sem janela e escopo definidos. `operations/simular_capacidade.py` repete o ensaio só em
+Docker local, com backend sintético atrás do Caddy (exige as imagens já construídas e
+`--output relatorio.json`). `/health` sozinho não comprova chat ou embeddings.
+`/ready` confirma também que o banco responde (devolve `503` quando não responde),
+sem chamar a Groq. Use-o em monitoramento externo; o healthcheck do container
+continua em `/health` para não reiniciar a API durante uma queda do banco.
 
 ## Backup e recuperação
 

@@ -97,6 +97,11 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
       return;
     }
 
+    // Trocas anteriores (sem a saudação) ajudam a IA com perguntas de seguimento.
+    const history: ChatTurn[] = messages
+      .filter((message) => message.id !== INITIAL_MESSAGE.id && message.content.trim())
+      .map((message) => ({ role: message.role, content: message.content }));
+
     setInput("");
     setChatError("");
     setSending(true);

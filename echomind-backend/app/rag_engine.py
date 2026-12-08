@@ -26,11 +26,11 @@ from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, AsyncGenerator, Callable, Mapping, Sequence
+from typing import Any, AsyncGenerator, Callable, Mapping, Protocol, Sequence
 
 from langchain_community.embeddings import FastEmbedEmbeddings
 from langchain_core.documents import Document
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -68,6 +68,24 @@ from .structured_logging import (
 
 GROQ_API_KEY   = os.getenv("GROQ_API_KEY", "")
 GROQ_LLM_MODEL = os.getenv("GROQ_LLM_MODEL", "openai/gpt-oss-120b")
+
+
+def _groq_number(name: str, default: float, *, minimum: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} deve ser numérico.") from exc
+    if value < minimum or value != value:
+        raise RuntimeError(f"{name} deve ser maior ou igual a {minimum:g}.")
+    return value
+
+
+# Tempo máximo de cada leitura da resposta da Groq e tentativas em falhas transitórias.
+GROQ_TIMEOUT_SECONDS = _groq_number("GROQ_TIMEOUT_SECONDS", 30.0, minimum=1.0)
+GROQ_MAX_RETRIES = int(_groq_number("GROQ_MAX_RETRIES", 2, minimum=0))
 
 DEFAULT_EMBED_MODEL = "intfloat/multilingual-e5-small"
 DEFAULT_EMBEDDING_DIM = 384
@@ -220,6 +238,9 @@ def _get_llm() -> ChatGroq:
         temperature=0.0,
         streaming=True,
         max_tokens=400,
+        # Sem timeout, uma Groq travada prendia o stream e a sessão do banco.
+        timeout=GROQ_TIMEOUT_SECONDS,
+        max_retries=GROQ_MAX_RETRIES,
     )
 
 
@@ -1208,6 +1229,30 @@ async def _retrieve_docs(
     return hybrid_documents, nearest_distance
 
 
+# ─── Histórico da conversa ──────────────────────────────────────────────────
+
+class ChatTurnLike(Protocol):
+    role: str
+    content: str
+
+
+def history_messages(history: Sequence[ChatTurnLike]) -> list[HumanMessage | AIMessage]:
+    """Converte as trocas anteriores em mensagens do LLM, na ordem recebida."""
+    messages: list[HumanMessage | AIMessage] = []
+    for turn in history:
+        if turn.role == "user":
+            messages.append(HumanMessage(content=turn.content))
+        elif turn.role == "assistant":
+            messages.append(AIMessage(content=turn.content))
+    return messages
+
+
+def retrieval_query(question: str, history: Sequence[ChatTurnLike]) -> str:
+    """Junta a última pergunta do visitante à atual para a busca entender o assunto."""
+    previous = next((turn.content for turn in reversed(history) if turn.role == "user"), "")
+    return f"{previous}\n{question}" if previous else question
+
+
 # ─── RAGEngine ────────────────────────────────────────────────────────────────
 
 class RAGEngine:
@@ -1219,12 +1264,19 @@ class RAGEngine:
         self._config      = _load_config_cached(db, tenant_id)
         self.last_had_docs: bool = True  # atualizado por astream_chat; lido no main.py
 
-    async def astream_chat(self, question: str) -> AsyncGenerator[str, None]:
-        """Adiciona observabilidade segura sem alterar o streaming funcional."""
+    async def astream_chat(
+        self, question: str, history: Sequence[ChatTurnLike] | None = None,
+    ) -> AsyncGenerator[str, None]:
+        """Adiciona observabilidade segura sem alterar o streaming funcional.
+
+        ``history`` traz as últimas trocas da conversa (papel e texto), já
+        limitadas pela API. Elas entram no prompt e ajudam a busca a entender
+        perguntas de seguimento como "e o horário dela?".
+        """
         with bind_log_context(self.tenant_id) as log_context:
             started = time.perf_counter()
             try:
-                async for token in self._astream_chat_impl(question):
+                async for token in self._astream_chat_impl(question, history or ()):
                     yield token
             except Exception as exc:
                 emit_event(
@@ -1247,7 +1299,9 @@ class RAGEngine:
                     counts={"retrieved_results": getattr(self, "_last_retrieved_count", 0)},
                 )
 
-    async def _astream_chat_impl(self, question: str) -> AsyncGenerator[str, None]:
+    async def _astream_chat_impl(
+        self, question: str, history: Sequence[ChatTurnLike] = (),
+    ) -> AsyncGenerator[str, None]:
         """
         Retorna tokens da resposta via streaming.
         Após o streaming, `self.last_had_docs` indica se a pergunta foi
@@ -1260,7 +1314,9 @@ class RAGEngine:
            que os docs eram irrelevantes (falsos positivos do retriever).
         """
         reference_date = sao_paulo_today()
-        docs, nearest_distance = await _retrieve_docs(question, self.tenant_id, today=reference_date)
+        docs, nearest_distance = await _retrieve_docs(
+            retrieval_query(question, history), self.tenant_id, today=reference_date,
+        )
         self._last_retrieved_count = len(docs)
         institution_context = _build_institution_context(self._config)
 
@@ -1293,6 +1349,7 @@ class RAGEngine:
 
         async for chunk in self._llm.astream([
             SystemMessage(content=system_msg),
+            *history_messages(history),
             HumanMessage(content=question),
         ]):
             token = chunk.content if hasattr(chunk, "content") else str(chunk)

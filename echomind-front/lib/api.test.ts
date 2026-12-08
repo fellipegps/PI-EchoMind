@@ -310,10 +310,24 @@ describe("publicPortalApi", () => {
     expect(url).toBe(`${API_URL}/public/unievangelica-anapolis/chat`);
     expect(JSON.parse(String(init?.body))).toEqual({
       message: "Onde fica a biblioteca?",
+      history: [],
     });
     expect(tokens.join("")).toBe("Resposta pública");
     expect(onDone).toHaveBeenCalledOnce();
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("envia só as últimas seis mensagens da conversa, sem vazias", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("ok", { status: 200 }));
+    const turns = Array.from({ length: 8 }, (_, index) => ({
+      role: (index % 2 ? "assistant" : "user") as "user" | "assistant",
+      content: `mensagem ${index}`,
+    }));
+    await streamPublicChat("E agora?", "campus", vi.fn(), vi.fn(), vi.fn(), [...turns, { role: "user", content: "  " }]);
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.history).toHaveLength(6);
+    expect(body.history[0]).toEqual({ role: "user", content: "mensagem 2" });
+    expect(body.history.at(-1)).toEqual({ role: "assistant", content: "mensagem 7" });
   });
 
   it("encaminha somente o token pelo slug público, sem autenticação ou texto livre", async () => {
