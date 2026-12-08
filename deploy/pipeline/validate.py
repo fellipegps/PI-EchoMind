@@ -8,6 +8,8 @@ FILES = [
     "deploy/aws/check_infra.py", "deploy/aws/check_guard.py", "deploy/aws/estimate_cost.py",
     "deploy/aws/render_provisioning_policies.py", "deploy/aws/preflight_local.py", "deploy/aws/preflight.mcp.py",
     "deploy/aws/verify_host.sh",
+    "deploy/aws/restore-access.yaml", "deploy/aws/restore-drill.yaml", "deploy/aws/restore-security.guard",
+    "deploy/aws/test_restore_drill.py",
     "deploy/compose.yaml", "deploy/compose.https.yaml", ".github/workflows/deploy-aws.yml", ".github/workflows/ci.yml",
     *["deploy/pipeline/" + name for name in (
         "package_release.py", "publish_release.py", "ensure_main.py", "send_release.py",
@@ -27,11 +29,13 @@ for check in (
     ["cfn-guard", "validate", "--data", "deploy/aws/pipeline.yaml", "--rules", "deploy/aws/security.guard", "--show-summary", "fail"],
     ["cfn-guard", "validate", "--data", "deploy/aws/access.yaml", "--rules", "deploy/aws/security.guard", "--show-summary", "fail"],
     ["cfn-guard", "validate", "--data", "deploy/aws/provisioning.yaml", "--rules", "deploy/aws/security.guard", "--show-summary", "fail"],
+    ["cfn-lint", "-t", "deploy/aws/restore-access.yaml", "deploy/aws/restore-drill.yaml", "-r", "us-east-1", "--format", "json"],
     ["python", "deploy/aws/check_infra.py"],
     ["python", "deploy/aws/check_guard.py"],
     ["python", "deploy/aws/render_provisioning_policies.py", "--check"],
     ["bash", "-n", "deploy/aws/verify_host.sh"],
     ["python", "-m", "unittest", "discover", "-s", "deploy/pipeline", "-p", "test_release.py", "-v"],
+    ["python", "-m", "unittest", "discover", "-s", "deploy/aws", "-p", "test_restore_drill.py", "-v"],
 ):
     subprocess.run([*container, *check], check=True)
 print("Offline deployment checks passed; no AWS resources or credentials used.")
