@@ -10,12 +10,13 @@ const mocks = vi.hoisted(() => ({
   onChange: vi.fn(),
   unsubscribe: vi.fn(),
   me: vi.fn(),
+  logout: vi.fn(),
   replace: vi.fn(),
 }));
 const router = { replace: mocks.replace };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { onAuthStateChange: mocks.onChange } } }));
-vi.mock("@/lib/api", () => ({ authApi: { me: mocks.me } }));
+vi.mock("@/lib/api", () => ({ authApi: { me: mocks.me, logout: mocks.logout } }));
 vi.mock("@/components/ui/sidebar", () => ({
   SidebarProvider: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   SidebarTrigger: () => <button>Alternar navegação</button>,
@@ -86,5 +87,12 @@ describe("Estrutura administrativa e contrato de sessão", () => {
     expect(screen.queryByText(/Conteúdo protegido/)).not.toBeInTheDocument();
     unmount();
     expect(mocks.unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it("mostra carregamento enquanto valida a sessão", () => {
+    mocks.me.mockReturnValue(new Promise(() => {}));
+    render(<AppLayout><PageState /></AppLayout>);
+    expect(screen.getByRole("status")).toHaveTextContent("Carregando o painel");
+    expect(screen.queryByText(/Conteúdo protegido/)).not.toBeInTheDocument();
   });
 });

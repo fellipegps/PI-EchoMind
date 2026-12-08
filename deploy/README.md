@@ -184,6 +184,9 @@ No backend, `ALLOWED_ORIGINS` deve incluir a origem exata do frontend.
 Banco e frontend não são publicados atomicamente com a API. Mudanças de schema
 exigem backup, ensaio de restauração e migrations explícitas e compatíveis.
 O envio de e-mails para público geral depende da configuração de SMTP do projeto.
+O SMTP padrão da Supabase envia poucos e-mails por hora e serve só para testes;
+a confirmação de cadastro e a recuperação de senha em produção precisam de um SMTP próprio em
+Authentication → Emails → SMTP Settings.
 
 ## Verificação e diagnóstico
 
