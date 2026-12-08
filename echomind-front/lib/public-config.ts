@@ -36,3 +36,15 @@ export function validatePublicConfig(environment: Record<string, string | undefi
     throw new Error(`Configuração pública inválida. Revise: ${[...invalid].sort().join(", ")}.`);
   }
 }
+
+/** Aviso de build quando a visão satélite ficará sem imagens no deploy. */
+export function satelliteConfigWarning(environment: Record<string, string | undefined>): string | null {
+  const url = environment.NEXT_PUBLIC_MAP_SATELLITE_TILE_URL?.trim();
+  const attribution = environment.NEXT_PUBLIC_MAP_SATELLITE_TILE_ATTRIBUTION?.trim();
+  if (url && attribution) return null;
+  const missing = [
+    !url && "NEXT_PUBLIC_MAP_SATELLITE_TILE_URL",
+    !attribution && "NEXT_PUBLIC_MAP_SATELLITE_TILE_ATTRIBUTION",
+  ].filter(Boolean).join(", ");
+  return `Aviso: a visão satélite do portal público ficará sem imagens. Defina ${missing} no ambiente de build.`;
+}
