@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
-import { validatePublicConfig } from "./lib/public-config";
+import { satelliteConfigWarning, validatePublicConfig } from "./lib/public-config";
 
-if (process.env.NODE_ENV === "production") validatePublicConfig(process.env);
+if (process.env.NODE_ENV === "production") {
+  validatePublicConfig(process.env);
+  const satelliteWarning = satelliteConfigWarning(process.env);
+  if (satelliteWarning) console.warn(satelliteWarning);
+}
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

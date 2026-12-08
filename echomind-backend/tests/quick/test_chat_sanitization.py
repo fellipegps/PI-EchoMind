@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from app.chat_sanitization import sanitize_public_question
-from app.database import Interaction
+from app.database import Interaction, UnansweredQuestion
 
 
 @pytest.mark.parametrize("identifier", [
@@ -83,9 +83,8 @@ def test_public_faq_cache_is_minimized_and_unanswered_is_not_automatic(client, d
     lookup.assert_called_once_with(minimized, tenant_id="test-admin")
     rag.assert_not_called()
     fake_rag_engine.has_context = False
-    with patch("app.main._register_unanswered_standalone") as register:
-        assert client.post(url, json={"message": question}).status_code == 200
-    register.assert_not_called()
+    assert client.post(url, json={"message": question}).status_code == 200
+    assert db.query(UnansweredQuestion).count() == 0
     assert all(row.question == minimized for row in db.query(Interaction).all())
 
 
@@ -100,7 +99,7 @@ def test_rejected_public_input_has_no_processing_persistence_or_sensitive_logs(c
     assert db.query(Interaction).count() == 0
 
 
-def test_authenticated_legacy_chat_keeps_existing_contract(client, db):
+def test_admin_test_chat_answers_without_storing_history(client, db):
     question = "Contato sintético: aluno@example.test"
     assert client.post("/chat", json={"message": question, "tenant_id": "test-admin"}).status_code == 200
-    assert db.query(Interaction).one().question == question
+    assert db.query(Interaction).count() == 0

@@ -270,7 +270,8 @@ class FakeRAGEngine:
         self.reindexed_document_chunks: list[tuple[str, tuple[str, ...]]] = []
         self.document_chunk_reindex_error = False
 
-    async def astream_chat(self, question: str) -> AsyncGenerator[str, None]:
+    async def astream_chat(self, question: str, history=None) -> AsyncGenerator[str, None]:
+        self.last_history = list(history or [])
         self.last_had_docs = self.has_context
         if self.error:
             raise ConnectionError("Ollama unavailable")

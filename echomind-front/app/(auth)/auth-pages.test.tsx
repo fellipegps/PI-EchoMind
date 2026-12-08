@@ -8,12 +8,15 @@ import ForgotPasswordPage from "./recuperar-senha/page";
 import ResetPasswordPage from "./redefinir-senha/page";
 
 const mocks = vi.hoisted(() => ({
-  push: vi.fn(), login: vi.fn(), me: vi.fn(), register: vi.fn(),
-  resetPassword: vi.fn(), updateUser: vi.fn(), success: vi.fn(), error: vi.fn(),
+  push: vi.fn(), login: vi.fn(), me: vi.fn(), logout: vi.fn(), register: vi.fn(),
+  resetPassword: vi.fn(), updatePassword: vi.fn(), success: vi.fn(), error: vi.fn(),
+  getSession: vi.fn(), onAuthStateChange: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/lib/api", () => ({ authApi: mocks }));
-vi.mock("@/lib/supabase", () => ({ supabase: { auth: { updateUser: mocks.updateUser } } }));
+vi.mock("@/lib/supabase", () => ({
+  supabase: { auth: { getSession: mocks.getSession, onAuthStateChange: mocks.onAuthStateChange } },
+}));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error } }));
 
 function deferred<T = void>() {
@@ -25,8 +28,11 @@ function deferred<T = void>() {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.updateUser.mockResolvedValue({ error: null });
+  mocks.updatePassword.mockResolvedValue(undefined);
+  mocks.logout.mockResolvedValue(undefined);
   mocks.register.mockResolvedValue({ requiresEmailConfirmation: true });
+  mocks.getSession.mockResolvedValue({ data: { session: { access_token: "link" } } });
+  mocks.onAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } });
 });
 
 const pages = [
@@ -205,39 +211,50 @@ describe("DS-02 recuperação", () => {
 describe("DS-02 redefinição", () => {
   it.each([
     ["12345", "12345", "A senha deve ter pelo menos 6 caracteres"],
-    ["123456", "654321", "As senhas nao conferem"],
+    ["123456", "654321", "As senhas não conferem"],
   ])("valida as senhas antes de qualquer atualização (%s / %s)", async (password, confirmation, message) => {
     const user = userEvent.setup();
     render(<ResetPasswordPage />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar senha" })).toBeEnabled());
     await user.type(screen.getByLabelText("Nova senha"), password);
     await user.type(screen.getByLabelText("Confirmar senha"), confirmation);
     await user.click(screen.getByRole("button", { name: "Atualizar senha" }));
     expect(mocks.error).toHaveBeenCalledWith(message);
-    expect(mocks.updateUser).not.toHaveBeenCalled();
+    expect(mocks.updatePassword).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Nova senha")).toHaveAttribute("autocomplete", "new-password");
     expect(screen.getByLabelText("Confirmar senha")).toHaveAttribute("autocomplete", "new-password");
   });
 
   it("mantém contrato, carregamento, erro recuperável e confirmação de atualização simulada", async () => {
-    const request = deferred<{ error: { message: string } | null }>();
-    mocks.updateUser.mockReturnValueOnce(request.promise);
+    const request = deferred();
+    mocks.updatePassword.mockReturnValueOnce(request.promise);
     const user = userEvent.setup();
     render(<ResetPasswordPage />);
+    const submit = screen.getByRole("button", { name: "Atualizar senha" });
+    await waitFor(() => expect(submit).toBeEnabled());
     await user.type(screen.getByLabelText("Nova senha"), "teste-local");
     await user.type(screen.getByLabelText("Confirmar senha"), "teste-local");
-    const submit = screen.getByRole("button", { name: "Atualizar senha" });
     await user.click(submit);
-    expect(mocks.updateUser).toHaveBeenCalledWith({ password: "teste-local" });
+    expect(mocks.updatePassword).toHaveBeenCalledWith("teste-local");
     expect(submit).toBeDisabled();
     expect(submit).toHaveAttribute("aria-busy", "true");
-    await act(async () => request.resolve({ error: { message: "Link de teste expirado" } }));
-    expect(mocks.error).toHaveBeenCalledWith("Link de teste expirado");
+    await act(async () => request.reject(new Error("Este link é inválido ou expirou. Solicite um novo link.")));
+    expect(mocks.error).toHaveBeenCalledWith("Este link é inválido ou expirou. Solicite um novo link.");
     expect(submit).toBeEnabled();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     await user.click(submit);
-    expect(await screen.findByRole("status")).toHaveTextContent("Sua senha foi atualizada. Voce ja pode acessar sua conta.");
+    expect(await screen.findByRole("status")).toHaveTextContent("Sua senha foi atualizada. Entre com a nova senha.");
     expect(mocks.success).toHaveBeenCalledWith("Senha atualizada com sucesso!");
+    expect(mocks.logout).toHaveBeenCalledOnce();
     expect(screen.queryByLabelText("Nova senha")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Voltar para o login" })).toHaveAttribute("href", "/login");
+  });
+
+  it("mostra link expirado quando a Supabase não abriu sessão pelo link", async () => {
+    mocks.getSession.mockResolvedValueOnce({ data: { session: null } });
+    render(<ResetPasswordPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Este link é inválido ou expirou.");
+    expect(screen.getByRole("link", { name: "Pedir novo link" })).toHaveAttribute("href", "/recuperar-senha");
+    expect(screen.queryByLabelText("Nova senha")).not.toBeInTheDocument();
   });
 });

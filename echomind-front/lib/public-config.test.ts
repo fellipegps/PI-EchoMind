@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validatePublicConfig } from "./public-config";
+import { satelliteConfigWarning, validatePublicConfig } from "./public-config";
 
 const valid = {
   NEXT_PUBLIC_API_URL: "https://api.example.test",
@@ -39,5 +39,19 @@ describe("production public configuration", () => {
   });
   it("rejects absent Supabase settings", () => {
     expect(() => validatePublicConfig({})).toThrow("NEXT_PUBLIC_SUPABASE_URL");
+  });
+});
+
+describe("satelliteConfigWarning", () => {
+  it("avisa quando a visão satélite está sem configuração", () => {
+    expect(satelliteConfigWarning({})).toContain("NEXT_PUBLIC_MAP_SATELLITE_TILE_URL, NEXT_PUBLIC_MAP_SATELLITE_TILE_ATTRIBUTION");
+    expect(satelliteConfigWarning({ NEXT_PUBLIC_MAP_SATELLITE_TILE_URL: "https://x/{z}/{x}/{y}.jpg" }))
+      .toContain("NEXT_PUBLIC_MAP_SATELLITE_TILE_ATTRIBUTION");
+  });
+  it("fica em silêncio quando a URL e os créditos existem", () => {
+    expect(satelliteConfigWarning({
+      NEXT_PUBLIC_MAP_SATELLITE_TILE_URL: "https://x/{z}/{x}/{y}.jpg",
+      NEXT_PUBLIC_MAP_SATELLITE_TILE_ATTRIBUTION: "© Provedor",
+    })).toBeNull();
   });
 });

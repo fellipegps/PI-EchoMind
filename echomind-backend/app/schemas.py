@@ -19,19 +19,40 @@ from .runtime_config import chat_history_retention_days
 #  CHAT
 # ══════════════════════════════════════════════════════════════════════════════
 
+# Últimas mensagens da conversa enviadas junto com a pergunta (3 trocas).
+CHAT_HISTORY_MAX_MESSAGES = 6
+
+
+class ChatTurn(BaseModel):
+    """Uma mensagem anterior da conversa, mantida só no navegador do visitante."""
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=2000)
+
+    model_config = {"extra": "forbid"}
+
+
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000, examples=["Onde fica a secretaria?"])
     tenant_id: str = Field(..., min_length=1)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=CHAT_HISTORY_MAX_MESSAGES)
 
 
 class PublicChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000, examples=["Onde fica a secretaria?"])
+    history: list[ChatTurn] = Field(default_factory=list, max_length=CHAT_HISTORY_MAX_MESSAGES)
 
     model_config = {"extra": "forbid"}
 
 
 class PublicUnansweredRequest(BaseModel):
     token: str = Field(..., min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]{43}$")
+
+    model_config = {"extra": "forbid"}
+
+
+class PublicFeedbackRequest(BaseModel):
+    token: str = Field(..., min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]{43}$")
+    helpful: bool
 
     model_config = {"extra": "forbid"}
 
@@ -293,7 +314,7 @@ class PrivacyFields(BaseModel):
 
 
 class ConfigUpdate(PrivacyFields):
-    # Ignore old client payloads that still send the retired retention fields.
+    # Campos de retenção enviados por clientes antigos são ignorados: o prazo é do servidor.
     company_name: Optional[str]       = Field(None, min_length=2, max_length=200)
     description: Optional[str]        = Field(None, max_length=5000)
     tone_of_voice: Optional[str]      = None
@@ -310,12 +331,8 @@ class PrivacyResponse(PrivacyFields):
     @computed_field
     @property
     def chat_retention_days(self) -> int:
+        """Prazo único definido pela operação do EchoMind; só informativo para a instituição."""
         return chat_history_retention_days()
-
-    @computed_field
-    @property
-    def chat_retention_enabled(self) -> bool:
-        return True
 
 
 class ConfigResponse(PrivacyResponse):
@@ -414,7 +431,8 @@ class DashboardResponse(BaseModel):
     total_questions: int
     unanswered_questions: int
     avg_response_time: str
-    satisfaction_rate: float
+    satisfaction_rate: Optional[float]
+    feedback_count: int = 0
     daily_interactions: list[DailyInteraction]
     top_faqs: list[TopFaq]
 

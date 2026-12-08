@@ -146,6 +146,30 @@ relatórios. Não imprimir `docker inspect` completo. Mantenha um worker,
 e o DuckDNS apontando para o IP público da máquina. Caddy renova o certificado;
 os volumes `proxy_data` e `proxy_config` preservam seu estado.
 
+## Login do painel
+
+O cadastro do painel é público, pela página `/registrar-conta`. Em
+Configurações, a pessoa pode trocar a senha e o e-mail de login. A troca de
+e-mail confere a senha atual e não envia confirmação ao novo endereço, por isso
+o endereço deve ser digitado com cuidado.
+
+A validação do token fica em cache por `AUTH_CACHE_TTL_SECONDS` (60 s por padrão,
+nunca além da expiração do token). Uma sessão encerrada pode continuar aceita por até esse prazo.
+
+## Migration 0031
+
+A `0031` troca o trigger de métricas para agrupar pelo dia de São Paulo e cria o
+índice único `uq_config_tenant_id`. Antes de aplicar, confira se nenhum tenant
+tem duas configurações; se tiver, a migration para com erro e nada muda:
+
+```sql
+SELECT tenant_id, count(*) FROM public.config GROUP BY tenant_id HAVING count(*) > 1;
+```
+
+Linhas antigas de `chat_metric_daily` continuam no dia UTC em que foram gravadas;
+só as novas perguntas usam o dia local. O rollback (`downgrade`) remove o índice e
+volta o trigger para UTC.
+
 ## Frontend e autenticacao
 
 Na Vercel, produção acompanha `main`. Configure `NEXT_PUBLIC_API_URL` com a URL
@@ -160,6 +184,9 @@ No backend, `ALLOWED_ORIGINS` deve incluir a origem exata do frontend.
 Banco e frontend não são publicados atomicamente com a API. Mudanças de schema
 exigem backup, ensaio de restauração e migrations explícitas e compatíveis.
 O envio de e-mails para público geral depende da configuração de SMTP do projeto.
+O SMTP padrão da Supabase envia poucos e-mails por hora e serve só para testes;
+a confirmação de cadastro e a recuperação de senha em produção precisam de um SMTP próprio em
+Authentication → Emails → SMTP Settings.
 
 ## Verificação e diagnóstico
 
@@ -176,7 +203,12 @@ confere hashes/tamanhos e emite contagens. Esses scripts não são incluídos na
 transfira o código público revisado e use uma entrada privada para a execução.
 `operations/observe_capacity.py` observa o host; `operations/measure_resources.py` e
 `operations/measure_public_chat.py` geram cargas sintéticas e não devem ser disparados em produção
-sem janela e escopo definidos. `/health` sozinho não comprova chat ou embeddings.
+sem janela e escopo definidos. `operations/simular_capacidade.py` repete o ensaio só em
+Docker local, com backend sintético atrás do Caddy (exige as imagens já construídas e
+`--output relatorio.json`). `/health` sozinho não comprova chat ou embeddings.
+`/ready` confirma também que o banco responde (devolve `503` quando não responde),
+sem chamar a Groq. Use-o em monitoramento externo; o healthcheck do container
+continua em `/health` para não reiniciar a API durante uma queda do banco.
 
 ## Backup e recuperação
 

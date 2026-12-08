@@ -169,10 +169,12 @@ class Host:
         # 0028 adds tables and server-generated codes, preserving the old map writes.
         # 0029 adds nullable links to model assets without changing existing rows.
         # 0030 adds a defaulted flag for the campus catalog import.
+        # 0031 replaces the metric trigger body and adds a unique index on config.tenant_id.
         if (previous_head, candidate_head) not in {
             ("0023", "0026"), ("0026", "0027"), ("0026", "0028"), ("0027", "0028"),
             ("0026", "0029"), ("0027", "0029"), ("0028", "0029"),
             ("0026", "0030"), ("0027", "0030"), ("0028", "0030"), ("0029", "0030"),
+            ("0027", "0031"), ("0028", "0031"), ("0029", "0031"), ("0030", "0031"),
         }:
             raise ReleaseError("Database revision change has no approved rollback compatibility.")
         repository = os.environ.get("BACKEND_REPOSITORY", "")

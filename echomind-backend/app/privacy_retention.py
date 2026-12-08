@@ -3,7 +3,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import or_, text
+from sqlalchemy import and_, or_, text
 from sqlalchemy.orm import Session
 
 from .database import ChatMetricDaily, Interaction, SessionLocal, UnansweredQuestion, UnansweredSuppression
@@ -26,11 +26,28 @@ def purge_chat_data(
 def _purge_expired_history(
     db: Session, *, cutoff: datetime, apply: bool, tenant_id: str | None = None,
 ) -> dict[str, int]:
-    questions = db.query(UnansweredQuestion).filter(UnansweredQuestion.first_asked < cutoff)
+    """Aplica a retenção ao histórico de conversas e à fila de triagem.
+
+    - Conversas (``interactions``) expiram pela data em que foram feitas.
+    - Um grupo de não respondidas expira quando ninguém o pergunta há mais que
+      o prazo (``last_asked``). Enquanto a dúvida segue recorrente, o grupo é
+      dado operacional da instituição; só a pergunta canônica, já minimizada,
+      e a contagem são mantidas: as variações antigas são descartadas.
+    - Uma supressão ("Ignorar") vive enquanto a pergunta ignorada existir.
+    """
+    cutoff_value = cutoff
+    questions = db.query(UnansweredQuestion).filter(UnansweredQuestion.last_asked < cutoff_value)
+    stale_variants = db.query(UnansweredQuestion).filter(
+        UnansweredQuestion.last_asked >= cutoff_value,
+        UnansweredQuestion.first_asked < cutoff_value,
+        UnansweredQuestion.similar_questions.is_not(None),
+        UnansweredQuestion.similar_questions != "[]",
+    )
     suppressions = db.query(UnansweredSuppression)
-    interactions = db.query(Interaction).filter(Interaction.asked_at < cutoff)
+    interactions = db.query(Interaction).filter(Interaction.asked_at < cutoff_value)
     if tenant_id is not None:
         questions = questions.filter(UnansweredQuestion.tenant_id == tenant_id)
+        stale_variants = stale_variants.filter(UnansweredQuestion.tenant_id == tenant_id)
         suppressions = suppressions.filter(UnansweredSuppression.tenant_id == tenant_id)
         interactions = interactions.filter(Interaction.tenant_id == tenant_id)
 
@@ -38,11 +55,15 @@ def _purge_expired_history(
         UnansweredQuestion.tenant_id == UnansweredSuppression.tenant_id,
         UnansweredQuestion.id == UnansweredSuppression.question_id,
     ).exists()
+    question_still_exists = db.query(UnansweredQuestion).filter(
+        UnansweredQuestion.tenant_id == UnansweredSuppression.tenant_id,
+        UnansweredQuestion.id == UnansweredSuppression.question_id,
+    ).exists()
     targets = {
         "suppressions": suppressions.filter(
             or_(
-                UnansweredSuppression.created_at < cutoff,
                 expired_suppressed_question,
+                and_(~question_still_exists, UnansweredSuppression.created_at < cutoff_value),
             ),
         ),
         "unanswered": questions,
@@ -51,6 +72,8 @@ def _purge_expired_history(
     counts = {}
     for name, query in targets.items():
         counts[name] = query.delete(synchronize_session=False) if apply else query.count()
+    if apply:
+        stale_variants.update({UnansweredQuestion.similar_questions: "[]"}, synchronize_session=False)
     return counts
 
 
@@ -83,6 +106,13 @@ def run_configured_retention(*, session_factory=None, now: datetime | None = Non
             db.commit()
     except Exception as exc:
         emit_event(event="privacy.chat-metrics-retention", status="error", stage="cleanup", error_code=safe_error_code(exc))
+    try:
+        from .crud import purge_all_expired_events
+
+        with factory() as db:
+            purge_all_expired_events(db)
+    except Exception as exc:
+        emit_event(event="events.expiration", status="error", stage="cleanup", error_code=safe_error_code(exc))
     return counts
 
 

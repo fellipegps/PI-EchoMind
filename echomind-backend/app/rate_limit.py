@@ -14,8 +14,12 @@ from typing import Callable
 from fastapi import HTTPException, Request, status
 
 
-DEFAULT_CHAT_RATE_LIMIT_REQUESTS = 20
+# Em rede de campus, muitos alunos saem pelo mesmo IP (NAT); 20 por minuto
+# bloqueava uma sala inteira. O limite segue configurável por ambiente.
+DEFAULT_CHAT_RATE_LIMIT_REQUESTS = 60
 DEFAULT_CHAT_RATE_LIMIT_WINDOW_SECONDS = 60
+DEFAULT_PUBLIC_FEEDBACK_RATE_LIMIT_REQUESTS = 60
+DEFAULT_PUBLIC_FEEDBACK_RATE_LIMIT_WINDOW_SECONDS = 60
 DEFAULT_UPLOAD_RATE_LIMIT_REQUESTS = 5
 DEFAULT_UPLOAD_RATE_LIMIT_WINDOW_SECONDS = 60
 DEFAULT_RATE_LIMIT_MAX_BUCKETS = 10_000
@@ -35,6 +39,10 @@ class RateLimitPolicy:
 class RateLimitConfig:
     chat: RateLimitPolicy
     upload: RateLimitPolicy
+    feedback: RateLimitPolicy = RateLimitPolicy(
+        max_requests=DEFAULT_PUBLIC_FEEDBACK_RATE_LIMIT_REQUESTS,
+        window_seconds=DEFAULT_PUBLIC_FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
+    )
     max_buckets: int = DEFAULT_RATE_LIMIT_MAX_BUCKETS
     instance_count: int = 1
 
@@ -90,6 +98,16 @@ def load_rate_limit_config() -> RateLimitConfig:
             window_seconds=_positive_environment_integer(
                 "CHAT_RATE_LIMIT_WINDOW_SECONDS",
                 DEFAULT_CHAT_RATE_LIMIT_WINDOW_SECONDS,
+            ),
+        ),
+        feedback=RateLimitPolicy(
+            max_requests=_positive_environment_integer(
+                "PUBLIC_FEEDBACK_RATE_LIMIT_REQUESTS",
+                DEFAULT_PUBLIC_FEEDBACK_RATE_LIMIT_REQUESTS,
+            ),
+            window_seconds=_positive_environment_integer(
+                "PUBLIC_FEEDBACK_RATE_LIMIT_WINDOW_SECONDS",
+                DEFAULT_PUBLIC_FEEDBACK_RATE_LIMIT_WINDOW_SECONDS,
             ),
         ),
         upload=RateLimitPolicy(
@@ -224,6 +242,27 @@ def enforce_chat_rate_limit(request: Request) -> None:
     decision = rate_limiter.consume(
         scope="chat",
         key=_opaque_key("chat-client", client_host),
+        policy=RATE_LIMIT_CONFIG.chat,
+    )
+    _reject_if_limited(decision)
+
+
+def enforce_public_feedback_rate_limit(request: Request) -> None:
+    """Avaliações e encaminhamentos têm cota própria e não gastam a do chat."""
+    client_host = request.client.host if request.client else "unknown"
+    decision = rate_limiter.consume(
+        scope="public-feedback",
+        key=_opaque_key("feedback-client", client_host),
+        policy=RATE_LIMIT_CONFIG.feedback,
+    )
+    _reject_if_limited(decision)
+
+
+def enforce_admin_chat_rate_limit_for_user(user_id: str) -> None:
+    """O teste do agente no painel é limitado pelo usuário, não pelo IP do campus."""
+    decision = rate_limiter.consume(
+        scope="admin-chat",
+        key=_opaque_key("authenticated-user", user_id),
         policy=RATE_LIMIT_CONFIG.chat,
     )
     _reject_if_limited(decision)

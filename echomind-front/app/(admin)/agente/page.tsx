@@ -55,6 +55,9 @@ export default function ChatbotTest() {
     const text = input.trim();
     if (!text || loading || !tenantId) return;
 
+    // O teste do agente envia as últimas trocas, como o portal público.
+    const history = messages.map(({ role, content }) => ({ role, content }));
+
     setInput("");
     firstTokenRef.current = true;
 
@@ -94,7 +97,8 @@ export default function ChatbotTest() {
           duration: 6000,
         });
         setLoading(false);
-      }
+      },
+      history,
     );
   };
 

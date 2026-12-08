@@ -22,7 +22,7 @@ import threading
 import time
 import uuid
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "deploy/tests"))
 from validate_https import LocalHTTPSConnection, ORIGIN  # noqa: E402
 from validate_runtime import inspect, run  # noqa: E402

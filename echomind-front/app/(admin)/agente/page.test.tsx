@@ -30,7 +30,7 @@ describe("Agente administrativo — contrato DS-15", () => {
     await user.keyboard("{Shift>}{Enter}{/Shift}");
     expect(mocks.streamChat).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
-    expect(mocks.streamChat).toHaveBeenCalledWith("Pergunta", "authenticated-user-id", expect.any(Function), expect.any(Function), expect.any(Function));
+    expect(mocks.streamChat).toHaveBeenCalledWith("Pergunta", "authenticated-user-id", expect.any(Function), expect.any(Function), expect.any(Function), []);
   });
 
   it("acumula tokens uma vez, ignora vazio, bloqueia envio pendente e libera ao concluir", async () => {

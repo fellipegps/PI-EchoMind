@@ -95,14 +95,24 @@ def validate_production(environment: Mapping[str, str]) -> None:
             invalid.add(name)
     for name in ("RATE_LIMIT_MAX_BUCKETS", "CHAT_RATE_LIMIT_REQUESTS", "CHAT_RATE_LIMIT_WINDOW_SECONDS",
                  "UPLOAD_RATE_LIMIT_REQUESTS", "UPLOAD_RATE_LIMIT_WINDOW_SECONDS", "TOP_K_DOCS",
-                 "RERANKER_CANDIDATE_LIMIT", "RERANKER_MAX_CHARS", "MAX_DOCUMENT_SIZE_MB"):
+                 "RERANKER_CANDIDATE_LIMIT", "RERANKER_MAX_CHARS", "MAX_DOCUMENT_SIZE_MB",
+                 "PUBLIC_FEEDBACK_RATE_LIMIT_REQUESTS", "PUBLIC_FEEDBACK_RATE_LIMIT_WINDOW_SECONDS",
+                 "CHAT_HISTORY_MAX_TURNS"):
         if name in environment:
             try:
                 if int(environment[name]) <= 0:
                     invalid.add(name)
             except ValueError:
                 invalid.add(name)
-    for name in ("SIMILARITY_THRESHOLD", "UNCERTAIN_DISTANCE_THRESHOLD", "RERANKER_TIMEOUT_SECONDS", "RAG_WARMUP_TIMEOUT_SECONDS"):
+    for name in ("GROQ_MAX_RETRIES", "AUTH_CACHE_TTL_SECONDS"):
+        if name in environment:
+            try:
+                if int(environment[name]) < 0:
+                    invalid.add(name)
+            except ValueError:
+                invalid.add(name)
+    for name in ("SIMILARITY_THRESHOLD", "UNCERTAIN_DISTANCE_THRESHOLD", "RERANKER_TIMEOUT_SECONDS", "RAG_WARMUP_TIMEOUT_SECONDS",
+                 "GROQ_TIMEOUT_SECONDS"):
         if name in environment:
             try:
                 number = float(environment[name])

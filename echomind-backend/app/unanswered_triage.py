@@ -104,3 +104,28 @@ def classify_group_v1(questions: list[str]) -> TriageDecision:
     if any(decision.status == "discard" for decision in decisions):
         return TriageDecision("review", "mixed_variants")
     return TriageDecision("pending")
+
+
+# Frases (sem acento e pontuação) com que o assistente admite não ter a
+# informação. O prompt pede uma frase fixa, mas o modelo às vezes a varia.
+_MISSING_INFORMATION_MARKERS = (
+    "nao tenho essa informacao",
+    "nao tenho informacoes",
+    "nao tenho informacao",
+    "nao tenho essas informacoes",
+    "nao possuo essa informacao",
+    "nao possuo informacoes",
+    "nao encontrei informacoes",
+    "nao encontrei essa informacao",
+    "nao encontrei a informacao",
+    "nao disponho de informacoes",
+    "nao disponho dessa informacao",
+    "nao ha informacoes sobre",
+    "nao consta nas informacoes",
+)
+
+
+def answer_admits_missing_information(answer: str) -> bool:
+    """Indica se a resposta do assistente diz que não tem a informação pedida."""
+    normalized = f" {normalized_question(answer or '')} "
+    return any(f" {marker} " in normalized for marker in _MISSING_INFORMATION_MARKERS)

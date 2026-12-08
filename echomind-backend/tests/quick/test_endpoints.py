@@ -370,3 +370,16 @@ class TestHealth:
         assert resp.status_code == 200
         assert resp.json()["status"] == "ok"
 
+    def test_ready_checks_database(self, client: TestClient):
+        resp = client.get("/ready")
+        assert resp.status_code == 200
+        assert resp.json() == {"status": "ok", "checks": {"database": "ok"}}
+
+    def test_ready_reports_database_failure(self, client: TestClient, db):
+        from unittest.mock import patch
+
+        with patch.object(db, "execute", side_effect=RuntimeError("down")):
+            resp = client.get("/ready")
+        assert resp.status_code == 503
+        assert resp.json()["checks"] == {"database": "error"}
+

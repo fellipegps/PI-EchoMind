@@ -24,6 +24,10 @@ export function mountCampusTiles(L: typeof Leaflet, map: Leaflet.Map) {
     const satelliteTiles = L.tileLayer(CAMPUS_SATELLITE_TILE_URL, {
       attribution: CAMPUS_SATELLITE_TILE_ATTRIBUTION,
       maxZoom: 19,
+      // Chaves do MapTiler restritas por domínio dependem do Referer. Envie apenas a origem.
+      referrerPolicy: CAMPUS_SATELLITE_TILE_URL.startsWith("https://api.maptiler.com/")
+        ? "strict-origin"
+        : undefined,
     }).addTo(map);
     L.control.layers(
       { "Satélite": satelliteTiles, "Mapa": mapTiles },

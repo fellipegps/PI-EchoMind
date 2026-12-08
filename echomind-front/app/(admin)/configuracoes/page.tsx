@@ -15,6 +15,7 @@ import { configApi } from "@/lib/api";
 import type { Config } from "@/lib/api";
 import { PublicPortalCard } from "./public-portal-card";
 import { PrivacySettingsCard } from "./privacy-settings-card";
+import { ChangePasswordCard } from "./change-password-card";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -34,7 +35,8 @@ export default function SettingsPage() {
   useEffect(() => {
     configApi
       .get()
-      .then((cfg) => setForm(cfg))
+      // A controladora costuma ser a própria instituição: sugere o nome cadastrado.
+      .then((cfg) => setForm({ ...cfg, privacy_controller: cfg.privacy_controller || cfg.company_name || "" }))
       .catch(() => {
         // Sem config ainda — usa defaults (backend vai criar no PUT)
       })
@@ -82,7 +84,7 @@ export default function SettingsPage() {
       setForm(current => ({ ...current,
         privacy_controller: updated.privacy_controller, privacy_email: updated.privacy_email,
         privacy_purpose: updated.privacy_purpose, privacy_legal_basis: updated.privacy_legal_basis,
-        chat_retention_days: updated.chat_retention_days, chat_retention_enabled: updated.chat_retention_enabled,
+        chat_retention_days: updated.chat_retention_days,
         privacy_ready: updated.privacy_ready,
       }));
       toast.success("Informações de privacidade atualizadas.");
@@ -198,8 +200,9 @@ export default function SettingsPage() {
           </CardFooter>
         </Card>
 
-        <PrivacySettingsCard value={form} onChange={update => setForm(current => ({ ...current, ...update }))} onSave={() => void handleSavePrivacy()} saving={privacySaving || saving} />
+        <PrivacySettingsCard value={form} companyName={form.company_name} onChange={update => setForm(current => ({ ...current, ...update }))} onSave={() => void handleSavePrivacy()} saving={privacySaving || saving} />
         <PublicPortalCard publicSlug={form.public_slug ?? ""} />
+        <ChangePasswordCard />
       </div>
     </PageContainer>
   );

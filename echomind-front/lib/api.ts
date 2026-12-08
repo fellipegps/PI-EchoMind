@@ -5,6 +5,7 @@
  */
 
 import { supabase } from "./supabase";
+import { translateAuthError } from "./auth-errors";
 import { fetchWithSession } from "./authenticated-fetch";
 import { readChatStream, type PublicChatCompletion } from "./chat-stream";
 export type { PublicChatCompletion } from "./chat-stream";
@@ -82,7 +83,6 @@ export interface PrivacySettings {
   privacy_purpose?: string | null;
   privacy_legal_basis?: string | null;
   readonly chat_retention_days?: number | null;
-  readonly chat_retention_enabled?: boolean;
   readonly privacy_ready?: boolean;
 }
 
@@ -132,7 +132,9 @@ export interface DashboardData {
   total_questions: number;
   unanswered_questions: number;
   avg_response_time: string;
-  satisfaction_rate: number;
+  /** null quando ainda não há avaliações de visitantes no período. */
+  satisfaction_rate: number | null;
+  feedback_count?: number;
   daily_interactions: { date: string; count: number }[];
   top_faqs: { question: string; count: number }[];
 }
@@ -227,6 +229,13 @@ export interface DocumentUploadMetadata {
 const CLIENT_ERROR_MESSAGE = "Não foi possível concluir a solicitação.";
 const SERVER_ERROR_MESSAGE = "O servidor não conseguiu concluir a solicitação.";
 
+function apiErrorMessage(body: unknown, fallback: string): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  const message = (detail as { message?: unknown } | null)?.message;
+  return typeof message === "string" ? message : fallback;
+}
+
 async function handleAuthenticatedResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     throw new Error(res.status >= 500 ? SERVER_ERROR_MESSAGE : CLIENT_ERROR_MESSAGE);
@@ -273,8 +282,8 @@ async function publicRequest<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
-    const detail = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(detail?.detail ?? `Erro ${res.status}`);
+    const body = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(apiErrorMessage(body, `Erro ${res.status}`));
   }
 
   if (res.status === 204) return undefined as T;
@@ -289,7 +298,7 @@ export const authApi = {
   login: async (email: string, password: string): Promise<TokenResponse> => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      throw new Error(error.message);
+      throw new Error(translateAuthError(error.message));
     }
 
     const accessToken = data.session?.access_token;
@@ -320,7 +329,7 @@ export const authApi = {
       },
     });
     if (error) {
-      throw new Error(error.message);
+      throw new Error(translateAuthError(error.message));
     }
 
     return { email: data.user?.email, requiresEmailConfirmation: !data.session };
@@ -331,7 +340,15 @@ export const authApi = {
       typeof window !== "undefined" ? `${window.location.origin}/redefinir-senha` : undefined;
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
     if (error) {
-      throw new Error(error.message);
+      throw new Error(translateAuthError(error.message));
+    }
+  },
+
+  /** Troca a senha da sessão atual (link de recuperação ou usuário logado). */
+  updatePassword: async (password: string) => {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      throw new Error(translateAuthError(error.message));
     }
   },
 
@@ -354,7 +371,7 @@ export const authApi = {
  */
 async function streamResponse(
   path: string,
-  payload: Record<string, string>,
+  payload: Record<string, unknown>,
   onToken: (token: string) => void,
   onDone: (completion?: PublicChatCompletion) => void,
   onError: (err: Error) => void,
@@ -390,7 +407,7 @@ async function streamResponse(
   // 2. Erro HTTP antes do stream (503, 400, etc.)
   if (!res.ok) {
     let detail = `Erro ${res.status}`;
-    try { const body = await res.json(); detail = body?.detail ?? detail; } catch {}
+    try { detail = apiErrorMessage(await res.json(), detail); } catch {}
     onError(new Error(detail));
     return;
   }
@@ -404,16 +421,30 @@ async function streamResponse(
   }
 }
 
+/** Mensagem anterior da conversa, enviada para a IA entender perguntas de seguimento. */
+export type ChatTurn = { role: "user" | "assistant"; content: string };
+
+/** O backend aceita até 6 mensagens anteriores, cada uma com até 2000 caracteres. */
+export const CHAT_HISTORY_MAX_MESSAGES = 6;
+
+export function recentChatHistory(turns: ChatTurn[]): ChatTurn[] {
+  return turns
+    .map((turn) => ({ role: turn.role, content: turn.content.trim().slice(0, 2000) }))
+    .filter((turn) => turn.content.length > 0)
+    .slice(-CHAT_HISTORY_MAX_MESSAGES);
+}
+
 export function streamChat(
   message: string,
   tenantId: string,
   onToken: (token: string) => void,
   onDone: () => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  history: ChatTurn[] = [],
 ): Promise<void> {
   return streamResponse(
     "/chat",
-    { message, tenant_id: tenantId },
+    { message, tenant_id: tenantId, history: recentChatHistory(history) },
     onToken,
     onDone,
     onError,
@@ -426,17 +457,24 @@ export function streamPublicChat(
   publicSlug: string,
   onToken: (token: string) => void,
   onDone: (completion?: PublicChatCompletion) => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  history: ChatTurn[] = [],
 ): Promise<void> {
   return streamResponse(
     `/public/${encodeURIComponent(publicSlug)}/chat`,
-    { message },
+    { message, history: recentChatHistory(history) },
     onToken,
     onDone,
     onError,
     false,
     true,
   );
+}
+
+export function submitPublicFeedback(publicSlug: string, token: string, helpful: boolean): Promise<void> {
+  return publicRequest<void>(`/public/${encodeURIComponent(publicSlug)}/feedback`, {
+    method: "POST", body: JSON.stringify({ token, helpful }),
+  });
 }
 
 export function submitPublicUnanswered(publicSlug: string, token: string): Promise<void> {
@@ -542,7 +580,7 @@ export const configApi = {
   getPublic: (tenantId: string) =>
     request<Config>(`/config/public?tenant_id=${encodeURIComponent(tenantId)}`),
 
-  save: (data: Omit<Partial<Config>, "chat_retention_days" | "chat_retention_enabled" | "privacy_ready">) =>
+  save: (data: Omit<Partial<Config>, "chat_retention_days" | "privacy_ready">) =>
     request<Config>("/config", { method: "PUT", body: JSON.stringify(data) }),
 };
 

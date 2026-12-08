@@ -26,11 +26,11 @@ from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, AsyncGenerator, Callable, Mapping, Sequence
+from typing import Any, AsyncGenerator, Callable, Mapping, Protocol, Sequence
 
 from langchain_community.embeddings import FastEmbedEmbeddings
 from langchain_core.documents import Document
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -51,7 +51,7 @@ from .database import (
     engine,
     utc_now,
 )
-from .unanswered_triage import classify_question_v1, question_fingerprint
+from .unanswered_triage import answer_admits_missing_information, classify_question_v1, question_fingerprint
 from .reranker import FastEmbedCrossEncoderReranker, Reranker, rerank_documents
 from .hybrid_search import (
     fuse_hybrid_results as _fuse_hybrid_results,
@@ -68,6 +68,24 @@ from .structured_logging import (
 
 GROQ_API_KEY   = os.getenv("GROQ_API_KEY", "")
 GROQ_LLM_MODEL = os.getenv("GROQ_LLM_MODEL", "openai/gpt-oss-120b")
+
+
+def _groq_number(name: str, default: float, *, minimum: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} deve ser numérico.") from exc
+    if value < minimum or value != value:
+        raise RuntimeError(f"{name} deve ser maior ou igual a {minimum:g}.")
+    return value
+
+
+# Tempo máximo de cada leitura da resposta da Groq e tentativas em falhas transitórias.
+GROQ_TIMEOUT_SECONDS = _groq_number("GROQ_TIMEOUT_SECONDS", 30.0, minimum=1.0)
+GROQ_MAX_RETRIES = int(_groq_number("GROQ_MAX_RETRIES", 2, minimum=0))
 
 DEFAULT_EMBED_MODEL = "intfloat/multilingual-e5-small"
 DEFAULT_EMBEDDING_DIM = 384
@@ -220,6 +238,9 @@ def _get_llm() -> ChatGroq:
         temperature=0.0,
         streaming=True,
         max_tokens=400,
+        # Sem timeout, uma Groq travada prendia o stream e a sessão do banco.
+        timeout=GROQ_TIMEOUT_SECONDS,
+        max_retries=GROQ_MAX_RETRIES,
     )
 
 
@@ -486,6 +507,11 @@ _config_cache: dict[str, tuple[float, dict]] = {}
 _CONFIG_TTL = 60.0
 
 
+def invalidate_tenant_config(tenant_id: str) -> None:
+    """Chamada após salvar a configuração para o chat usar os dados novos já."""
+    _config_cache.pop(tenant_id, None)
+
+
 def _load_config_cached(db: Session, tenant_id: str) -> dict:
     """Lê config da instituição com cache de 60s — evita SELECT a cada request."""
     now = time.monotonic()
@@ -495,9 +521,9 @@ def _load_config_cached(db: Session, tenant_id: str) -> dict:
 
     cfg = db.query(Config).filter(Config.tenant_id == tenant_id).first()
     data = {
-        "company_name": cfg.company_name if cfg else "nossa instituição",
+        "company_name": (cfg.company_name if cfg else None) or "nossa instituição",
         "website":      (cfg.website if cfg else None) or "o site da instituição",
-        "tone":         cfg.tone_of_voice if cfg else "profissional e cordial",
+        "tone":         (cfg.tone_of_voice if cfg else None) or "profissional e cordial",
         "description":  cfg.description if cfg else None,
         "phone":        cfg.phone if cfg else None,
         "address":      cfg.address if cfg else None,
@@ -654,10 +680,49 @@ def _validated_document_sources(
         and (key := chunk_key(document)) is not None
     }
     resolved: dict[tuple[str, str], str | None] = {}
-    if requested:
-        session = None
+    requested_faqs = {
+        str(document.metadata.get("source_id")) for document in eligible
+        if document.metadata.get("source_type") == "faq" and document.metadata.get("source_id")
+    }
+    current_faqs: dict[str, str] = {}
+    session = None
+    if requested_faqs:
+        # Um vetor de FAQ pode guardar o texto de antes de uma edicao cuja
+        # reindexacao falhou. O texto oficial vem do banco quando disponivel.
         try:
             session = (session_factory or SessionLocal)()
+            faq_rows = (
+                session.query(Faq.id, Faq.question, Faq.answer)
+                .filter(Faq.tenant_id == tenant_id, Faq.id.in_(sorted(requested_faqs)))
+                .all()
+            )
+            current_faqs = {
+                faq_id: f"Pergunta: {question}\nResposta: {answer}"
+                for faq_id, question, answer in faq_rows
+            }
+        except Exception as exc:
+            emit_event(
+                event="rag.retrieval-filter",
+                status="error",
+                stage="faq-state",
+                tenant_id=tenant_id,
+                error_code=safe_error_code(exc),
+                level=logging.WARNING,
+            )
+            if session is not None:
+                try:
+                    session.rollback()
+                except Exception:
+                    pass
+    for document in eligible:
+        if document.metadata.get("source_type") == "faq":
+            content = current_faqs.get(str(document.metadata.get("source_id")))
+            if content is not None:
+                document.page_content = content
+    if requested:
+        try:
+            if session is None:
+                session = (session_factory or SessionLocal)()
             rows = (
                 session.query(DocumentChunk.document_id, DocumentChunk.id, DocumentChunkParent.id)
                 .join(
@@ -690,9 +755,8 @@ def _validated_document_sources(
                 error_code=safe_error_code(exc),
                 level=logging.WARNING,
             )
-        finally:
-            if session is not None:
-                session.close()
+    if session is not None:
+        session.close()
 
     return [
         document for document in eligible
@@ -1165,6 +1229,30 @@ async def _retrieve_docs(
     return hybrid_documents, nearest_distance
 
 
+# ─── Histórico da conversa ──────────────────────────────────────────────────
+
+class ChatTurnLike(Protocol):
+    role: str
+    content: str
+
+
+def history_messages(history: Sequence[ChatTurnLike]) -> list[HumanMessage | AIMessage]:
+    """Converte as trocas anteriores em mensagens do LLM, na ordem recebida."""
+    messages: list[HumanMessage | AIMessage] = []
+    for turn in history:
+        if turn.role == "user":
+            messages.append(HumanMessage(content=turn.content))
+        elif turn.role == "assistant":
+            messages.append(AIMessage(content=turn.content))
+    return messages
+
+
+def retrieval_query(question: str, history: Sequence[ChatTurnLike]) -> str:
+    """Junta a última pergunta do visitante à atual para a busca entender o assunto."""
+    previous = next((turn.content for turn in reversed(history) if turn.role == "user"), "")
+    return f"{previous}\n{question}" if previous else question
+
+
 # ─── RAGEngine ────────────────────────────────────────────────────────────────
 
 class RAGEngine:
@@ -1176,12 +1264,19 @@ class RAGEngine:
         self._config      = _load_config_cached(db, tenant_id)
         self.last_had_docs: bool = True  # atualizado por astream_chat; lido no main.py
 
-    async def astream_chat(self, question: str) -> AsyncGenerator[str, None]:
-        """Adiciona observabilidade segura sem alterar o streaming funcional."""
+    async def astream_chat(
+        self, question: str, history: Sequence[ChatTurnLike] | None = None,
+    ) -> AsyncGenerator[str, None]:
+        """Adiciona observabilidade segura sem alterar o streaming funcional.
+
+        ``history`` traz as últimas trocas da conversa (papel e texto), já
+        limitadas pela API. Elas entram no prompt e ajudam a busca a entender
+        perguntas de seguimento como "e o horário dela?".
+        """
         with bind_log_context(self.tenant_id) as log_context:
             started = time.perf_counter()
             try:
-                async for token in self._astream_chat_impl(question):
+                async for token in self._astream_chat_impl(question, history or ()):
                     yield token
             except Exception as exc:
                 emit_event(
@@ -1204,7 +1299,9 @@ class RAGEngine:
                     counts={"retrieved_results": getattr(self, "_last_retrieved_count", 0)},
                 )
 
-    async def _astream_chat_impl(self, question: str) -> AsyncGenerator[str, None]:
+    async def _astream_chat_impl(
+        self, question: str, history: Sequence[ChatTurnLike] = (),
+    ) -> AsyncGenerator[str, None]:
         """
         Retorna tokens da resposta via streaming.
         Após o streaming, `self.last_had_docs` indica se a pergunta foi
@@ -1217,7 +1314,9 @@ class RAGEngine:
            que os docs eram irrelevantes (falsos positivos do retriever).
         """
         reference_date = sao_paulo_today()
-        docs, nearest_distance = await _retrieve_docs(question, self.tenant_id, today=reference_date)
+        docs, nearest_distance = await _retrieve_docs(
+            retrieval_query(question, history), self.tenant_id, today=reference_date,
+        )
         self._last_retrieved_count = len(docs)
         institution_context = _build_institution_context(self._config)
 
@@ -1250,6 +1349,7 @@ class RAGEngine:
 
         async for chunk in self._llm.astream([
             SystemMessage(content=system_msg),
+            *history_messages(history),
             HumanMessage(content=question),
         ]):
             token = chunk.content if hasattr(chunk, "content") else str(chunk)
@@ -1258,13 +1358,7 @@ class RAGEngine:
                 yield token
 
         # Detecta se o LLM confessou não saber — mesmo com docs disponíveis
-        _negative_markers = (
-            "não tenho essa informação",
-            "não tenho informações",
-            "não possuo essa informação",
-            "não encontrei informações",
-        )
-        answered = not any(m in full_answer.lower() for m in _negative_markers)
+        answered = not answer_admits_missing_information(full_answer)
         self.last_had_docs = answered
         if not answered:
             emit_event(
@@ -1526,6 +1620,18 @@ def register_unanswered_question(question: str, tenant_id: str, db: Session) -> 
         .first()
     )
     if suppressed:
+        # Mantém a decisão "Ignorar" viva enquanto a pergunta seguir chegando;
+        # a retenção só a descarta quando o grupo fica inativo pelo prazo.
+        ignored = (
+            db.query(UnansweredQuestion)
+            .filter(
+                UnansweredQuestion.tenant_id == tenant_id,
+                UnansweredQuestion.id == suppressed.question_id,
+            )
+            .first()
+        )
+        if ignored is not None:
+            ignored.last_asked = utc_now()
         emit_event(
             event="rag.unanswered-triage",
             status="success",

@@ -10,11 +10,11 @@ import logging
 import re
 import unicodedata
 from datetime import date, timedelta
-from functools import lru_cache
+from threading import Lock
 from typing import Optional
 
 from sqlalchemy import desc, func
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .database import (
@@ -28,7 +28,7 @@ from .database import (
     UnansweredSuppression,
     utc_now,
 )
-from .unanswered_triage import question_fingerprint
+from .unanswered_triage import answer_admits_missing_information, question_fingerprint
 from .structured_logging import emit_event, safe_error_code
 from .middleware import latency_store
 from .schemas import (
@@ -105,7 +105,15 @@ def ensure_tenant_onboarded(
         chat_voice_gender=DEFAULT_VOICE,
     )
     db.add(cfg)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Outra requisição do mesmo primeiro acesso criou a configuração antes.
+        db.rollback()
+        existing = get_config(db, tenant_id)
+        if existing is None:
+            raise
+        return existing
     db.refresh(cfg)
     return cfg
 
@@ -131,6 +139,10 @@ def get_chatbot_faqs(db: Session, tenant_id: str) -> list[Faq]:
     )
 
 
+def get_faq(db: Session, faq_id: str, tenant_id: str) -> Optional[Faq]:
+    return db.query(Faq).filter(Faq.id == faq_id, Faq.tenant_id == tenant_id).first()
+
+
 def create_faq(db: Session, payload: FaqCreate, tenant_id: str) -> Faq:
     faq = Faq(
         tenant_id=tenant_id,
@@ -141,7 +153,7 @@ def create_faq(db: Session, payload: FaqCreate, tenant_id: str) -> Faq:
     db.add(faq)
     db.commit()
     db.refresh(faq)
-    get_cached_faq_answers.cache_clear()
+    invalidate_faq_cache(tenant_id)
     return faq
 
 
@@ -154,7 +166,7 @@ def update_faq(db: Session, faq_id: str, payload: FaqUpdate, tenant_id: str) -> 
     faq.updated_at = utc_now()
     db.commit()
     db.refresh(faq)
-    get_cached_faq_answers.cache_clear()
+    invalidate_faq_cache(tenant_id)
     return faq
 
 
@@ -164,10 +176,12 @@ def toggle_faq_chatbot(db: Session, faq_id: str, tenant_id: str) -> Faq | str | 
         return None
 
     if not faq.show_in_chatbot:
-        active_count = (
-            db.query(Faq)
+        # Trava as FAQs ativas do tenant: dois cliques simultâneos não passam de 4.
+        active_count = len(
+            db.query(Faq.id)
             .filter(Faq.tenant_id == tenant_id, Faq.show_in_chatbot == True)
-            .count()
+            .with_for_update()
+            .all()
         )
         if active_count >= 4:
             return "limit_exceeded"
@@ -176,7 +190,7 @@ def toggle_faq_chatbot(db: Session, faq_id: str, tenant_id: str) -> Faq | str | 
     faq.updated_at = utc_now()
     db.commit()
     db.refresh(faq)
-    get_cached_faq_answers.cache_clear()
+    invalidate_faq_cache(tenant_id)
     return faq
 
 
@@ -186,12 +200,24 @@ def delete_faq(db: Session, faq_id: str, tenant_id: str) -> bool:
         return False
     db.delete(faq)
     db.commit()
-    get_cached_faq_answers.cache_clear()
+    invalidate_faq_cache(tenant_id)
     return True
 
 
-@lru_cache(maxsize=128)
+_FAQ_CACHE_MAX_TENANTS = 128
+_faq_cache: dict[str, tuple[tuple[str, str, str], ...]] = {}
+_faq_cache_versions: dict[str, int] = {}
+_faq_cache_lock = Lock()
+
+
 def get_cached_faq_answers(tenant_id: str) -> tuple[tuple[str, str, str], ...]:
+    """FAQs mais consultadas do tenant, em cache por instituição."""
+    with _faq_cache_lock:
+        cached = _faq_cache.get(tenant_id)
+        version = _faq_cache_versions.get(tenant_id, 0)
+    if cached is not None:
+        return cached
+
     from .database import SessionLocal
 
     db = SessionLocal()
@@ -203,9 +229,31 @@ def get_cached_faq_answers(tenant_id: str) -> tuple[tuple[str, str, str], ...]:
             .limit(10)
             .all()
         )
-        return tuple((row.id, row.question, row.answer) for row in rows)
+        result = tuple((row.id, row.question, row.answer) for row in rows)
     finally:
         db.close()
+    with _faq_cache_lock:
+        # Uma edição concorrente invalida o resultado que acabou de ser lido.
+        if _faq_cache_versions.get(tenant_id, 0) == version:
+            if tenant_id not in _faq_cache and len(_faq_cache) >= _FAQ_CACHE_MAX_TENANTS:
+                _faq_cache.pop(next(iter(_faq_cache)))
+            _faq_cache[tenant_id] = result
+    return result
+
+
+def invalidate_faq_cache(tenant_id: str | None = None) -> None:
+    with _faq_cache_lock:
+        if tenant_id is None:
+            _faq_cache.clear()
+            for key in _faq_cache_versions:
+                _faq_cache_versions[key] += 1
+            return
+        _faq_cache.pop(tenant_id, None)
+        _faq_cache_versions[tenant_id] = _faq_cache_versions.get(tenant_id, 0) + 1
+
+
+# Compatibilidade com scripts que limpavam o antigo lru_cache.
+get_cached_faq_answers.cache_clear = invalidate_faq_cache  # type: ignore[attr-defined]
 
 
 def normalize_faq_cache_question(question: str) -> str:
@@ -244,8 +292,9 @@ def increment_faq_consult(db: Session, faq_id: str, tenant_id: str) -> None:
     if not faq:
         return
     faq.total_consults = (faq.total_consults or 0) + 1
+    # Contar uma consulta não muda a resposta: o cache segue válido. A ordem
+    # das 10 FAQs em cache é atualizada na próxima edição de FAQ do tenant.
     db.commit()
-    get_cached_faq_answers.cache_clear()
 
 
 # Events
@@ -313,20 +362,19 @@ def purge_expired_events(
     return deleted
 
 
-def _purge_expired_events_safely(
-    db: Session,
-    tenant_id: str,
-    *,
-    today: date,
-) -> None:
-    try:
-        purge_expired_events(db, tenant_id, today=today)
-    except SQLAlchemyError as exc:
-        db.rollback()
-        emit_event(
-            event="events.expiration", status="error", stage="cleanup",
-            tenant_id=tenant_id, error_code=safe_error_code(exc),
-        )
+def purge_all_expired_events(db: Session, *, today: date | None = None) -> int:
+    """Limpeza periódica (worker de retenção) dos eventos encerrados de todos os tenants.
+
+    As rotas de leitura só filtram: um GET anônimo não deve escrever no banco.
+    """
+    current_date = (today or sao_paulo_today()).isoformat()
+    deleted = (
+        db.query(CompanyEvent)
+        .filter(CompanyEvent.event_end_date < current_date)
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return deleted
 
 
 def get_events(
@@ -336,7 +384,6 @@ def get_events(
     today: date | None = None,
 ) -> list[CompanyEvent]:
     current_day = today or sao_paulo_today()
-    _purge_expired_events_safely(db, tenant_id, today=current_day)
     return (
         db.query(CompanyEvent)
         .filter(
@@ -355,17 +402,7 @@ def get_public_events(
     today: date | None = None,
 ) -> list[CompanyEvent]:
     """Lista eventos ainda programados do tenant."""
-    current_day = today or sao_paulo_today()
-    _purge_expired_events_safely(db, tenant_id, today=current_day)
-    return (
-        db.query(CompanyEvent)
-        .filter(
-            CompanyEvent.tenant_id == tenant_id,
-            CompanyEvent.event_end_date >= current_day.isoformat(),
-        )
-        .order_by(CompanyEvent.event_date.asc(), CompanyEvent.id.asc())
-        .all()
-    )
+    return get_events(db, tenant_id, today=today)
 
 
 def create_event(db: Session, payload: EventCreate, tenant_id: str) -> CompanyEvent:
@@ -446,6 +483,9 @@ def get_config_by_public_slug(db: Session, public_slug: str) -> Optional[Config]
     return db.query(Config).filter(Config.public_slug == public_slug).first()
 
 
+REQUIRED_CONFIG_FIELDS = ("company_name", "tone_of_voice", "chat_voice_gender")
+
+
 def upsert_config(db: Session, payload: ConfigUpdate, tenant_id: str) -> Config:
     cfg = get_config(db, tenant_id)
     if not cfg:
@@ -459,6 +499,10 @@ def upsert_config(db: Session, payload: ConfigUpdate, tenant_id: str) -> Config:
         cfg.public_slug = build_public_slug(cfg.company_name, tenant_id)
 
     changes = payload.model_dump(exclude_unset=True)
+    required = [field for field in REQUIRED_CONFIG_FIELDS if field in changes and changes[field] is None]
+    if required:
+        db.rollback()
+        raise ValueError(f"{', '.join(required)} não pode ser vazio.")
     for field, value in changes.items():
         setattr(cfg, field, value)
     cfg.updated_at = utc_now()
@@ -473,13 +517,7 @@ def save_interaction(
     db: Session, question: str, answer: str, tenant_id: str, *,
     unanswered_token_hash: str | None = None, answered: bool | None = None,
 ) -> Interaction | None:
-    not_answered_markers = (
-        "nao tenho informacoes",
-        "nao tenho informações",
-        "não tenho informações",
-    )
-    answer_text = (answer or "").lower()
-    was_answered = bool(answer) and not any(m in answer_text for m in not_answered_markers)
+    was_answered = bool(answer) and not answer_admits_missing_information(answer)
     interaction = Interaction(
         tenant_id=tenant_id,
         question=question,
@@ -641,8 +679,35 @@ def convert_unanswered_to_faq(
     uq.converted = True
     db.commit()
     db.refresh(faq)
-    get_cached_faq_answers.cache_clear()
+    invalidate_faq_cache(tenant_id)
     return faq
+
+
+def undo_faq_creation(
+    db: Session,
+    faq_id: str,
+    tenant_id: str,
+    *,
+    unanswered_id: str | None = None,
+) -> None:
+    """Desfaz uma FAQ recém-criada (e a conversão que a gerou) se a indexação falhar."""
+    db.rollback()
+    faq = db.query(Faq).filter(Faq.id == faq_id, Faq.tenant_id == tenant_id).first()
+    if faq is not None:
+        db.delete(faq)
+    if unanswered_id is not None:
+        uq = (
+            db.query(UnansweredQuestion)
+            .filter(
+                UnansweredQuestion.id == unanswered_id,
+                UnansweredQuestion.tenant_id == tenant_id,
+            )
+            .first()
+        )
+        if uq is not None:
+            uq.converted = False
+    db.commit()
+    invalidate_faq_cache(tenant_id)
 
 
 def save_feedback(
@@ -670,7 +735,7 @@ DASHBOARD_METRIC_WINDOW_DAYS = 30
 
 
 def get_dashboard_stats(db: Session, tenant_id: str) -> dict:
-    today = utc_now().date()
+    today = sao_paulo_today()
     first_day = today - timedelta(days=DASHBOARD_METRIC_WINDOW_DAYS - 1)
     metrics = db.query(ChatMetricDaily).filter(
         ChatMetricDaily.tenant_id == tenant_id,
@@ -701,14 +766,16 @@ def get_dashboard_stats(db: Session, tenant_id: str) -> dict:
         .limit(5)
         .all()
     )
-    satisfaction_rate = round((feedback_positive / feedback_total) * 100, 1) if feedback_total else 0.0
+    # Sem avaliações não há taxa: 0% seria lido como insatisfação total.
+    satisfaction_rate = round((feedback_positive / feedback_total) * 100, 1) if feedback_total else None
 
     return {
         "metrics_window_days": DASHBOARD_METRIC_WINDOW_DAYS,
         "total_questions": sum(questions_by_day.values()),
         "unanswered_questions": unanswered_count,
-        "avg_response_time": latency_store.summary()["avg_response_time"],
+        "avg_response_time": latency_store.summary(tenant_id)["avg_response_time"],
         "satisfaction_rate": satisfaction_rate,
+        "feedback_count": feedback_total,
         "daily_interactions": daily,
         "top_faqs": [{"question": faq.question[:50], "count": faq.total_consults or 0} for faq in faqs],
     }
