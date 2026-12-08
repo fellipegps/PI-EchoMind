@@ -70,9 +70,28 @@ describe("PublicPortal", () => {
     await userEvent.type(input, "Onde fica a secretaria?");
     expect(screen.getByRole("button", { name: "Enviar pergunta" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Enviar pergunta" }));
-    expect(apiMocks.streamPublicChat).toHaveBeenCalledWith("Onde fica a secretaria?", "instituicao", expect.any(Function), expect.any(Function), expect.any(Function));
+    expect(apiMocks.streamPublicChat).toHaveBeenCalledWith("Onde fica a secretaria?", "instituicao", expect.any(Function), expect.any(Function), expect.any(Function), []);
     expect(screen.getByRole("button", { name: "Eventos" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Locais" })).toBeEnabled();
+  });
+  it("envia a conversa anterior junto com a pergunta de seguimento", async () => {
+    apiMocks.getInstitution.mockResolvedValue({ company_name: "Instituição", privacy_ready: true });
+    apiMocks.streamPublicChat.mockImplementationOnce(async (_q: string, _s: string, onToken: (t: string) => void, onDone: () => void) => {
+      onToken("No bloco B.");
+      onDone();
+    });
+    render(<PublicPortal publicSlug="instituicao" />);
+    await screen.findByRole("heading", { name: "Instituição" });
+    const input = screen.getByRole("textbox", { name: "Digite sua pergunta" });
+    await userEvent.type(input, "Onde fica a biblioteca?");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+    await screen.findByText("No bloco B.");
+    await userEvent.type(input, "E o horário dela?");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+    expect(apiMocks.streamPublicChat).toHaveBeenLastCalledWith(
+      "E o horário dela?", "instituicao", expect.any(Function), expect.any(Function), expect.any(Function),
+      [{ role: "user", content: "Onde fica a biblioteca?" }, { role: "assistant", content: "No bloco B." }],
+    );
   });
   it("oferece o aviso de privacidade no rodapé sem exibir o aviso acima do campo de pergunta", async () => {
     render(<PublicPortal publicSlug="universidade" />);

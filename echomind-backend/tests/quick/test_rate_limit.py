@@ -38,10 +38,13 @@ def _config(
     chat_window: int = 60,
     upload_requests: int = 2,
     upload_window: int = 60,
+    feedback_requests: int = 60,
+    feedback_window: int = 60,
 ) -> RateLimitConfig:
     return RateLimitConfig(
         chat=RateLimitPolicy(chat_requests, chat_window),
         upload=RateLimitPolicy(upload_requests, upload_window),
+        feedback=RateLimitPolicy(feedback_requests, feedback_window),
     )
 
 
@@ -180,16 +183,21 @@ def test_configuration_loads_independent_limits(
     monkeypatch.setenv("UPLOAD_RATE_LIMIT_REQUESTS", "3")
     monkeypatch.setenv("UPLOAD_RATE_LIMIT_WINDOW_SECONDS", "120")
     monkeypatch.setenv("RATE_LIMIT_MAX_BUCKETS", "321")
+    monkeypatch.setenv("PUBLIC_FEEDBACK_RATE_LIMIT_REQUESTS", "9")
+    monkeypatch.setenv("PUBLIC_FEEDBACK_RATE_LIMIT_WINDOW_SECONDS", "30")
 
     expected = _config(
         chat_requests=7,
         chat_window=11,
         upload_requests=3,
         upload_window=120,
+        feedback_requests=9,
+        feedback_window=30,
     )
     assert load_rate_limit_config() == RateLimitConfig(
         chat=expected.chat,
         upload=expected.upload,
+        feedback=expected.feedback,
         max_buckets=321,
         instance_count=1,
     )
@@ -356,3 +364,76 @@ def test_health_never_consumes_rate_limit_quota(
 
     for _ in range(5):
         assert client.get("/health").status_code == 200
+
+
+def test_default_chat_limit_fits_a_campus_behind_one_ip(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("CHAT_RATE_LIMIT_REQUESTS", "PUBLIC_FEEDBACK_RATE_LIMIT_REQUESTS"):
+        monkeypatch.delenv(name, raising=False)
+
+    config = load_rate_limit_config()
+
+    assert config.chat.max_requests == 60
+    assert config.feedback.max_requests == 60
+
+
+def test_public_feedback_does_not_spend_the_chat_quota(
+    client: TestClient,
+    fake_rag_engine,
+    monkeypatch: pytest.MonkeyPatch,
+    db,
+    privacy_config_data,
+) -> None:
+    from app import main, rate_limit
+    from app.database import Config
+
+    monkeypatch.setattr(rate_limit, "RATE_LIMIT_CONFIG", _config(chat_requests=1, feedback_requests=2))
+    monkeypatch.setattr(main, "get_rag_engine", MagicMock(return_value=fake_rag_engine))
+    db.add(Config(tenant_id="tenant-f", public_slug="institution-f", company_name="F", **privacy_config_data))
+    db.flush()
+    token = "a" * 43
+
+    feedback = [
+        client.post("/public/institution-f/feedback", json={"token": token, "helpful": True}).status_code
+        for _ in range(3)
+    ]
+    chat = client.post("/public/institution-f/chat", json={"message": "Onde fica a secretaria?"})
+
+    # Token sintético inválido: as duas primeiras passam pelo limite e são recusadas depois.
+    assert 429 not in feedback[:2]
+    assert feedback[2] == 429
+    assert chat.status_code in {200, 404}
+    assert chat.status_code != 429
+
+
+def test_admin_test_chat_is_limited_per_user_not_per_ip(
+    client: TestClient,
+    fake_rag_engine,
+    quick_test_context,
+    monkeypatch: pytest.MonkeyPatch,
+    db,
+    privacy_config_data,
+) -> None:
+    from app import main, rate_limit
+    from app.database import Config
+
+    monkeypatch.setattr(rate_limit, "RATE_LIMIT_CONFIG", _config(chat_requests=1))
+    monkeypatch.setattr(main, "get_rag_engine", MagicMock(return_value=fake_rag_engine))
+    db.add(Config(tenant_id="tenant-p", public_slug="institution-p", company_name="P", **privacy_config_data))
+    db.flush()
+    app = quick_test_context.app
+
+    def as_user(user_id: str) -> None:
+        app.dependency_overrides[quick_test_context.get_current_user] = lambda: (
+            quick_test_context.current_user_type(
+                id=user_id, email=f"{user_id}@example.test", is_active=True,
+                created_at=datetime.now(timezone.utc),
+            )
+        )
+
+    as_user("admin-a")
+    assert _chat(client, "admin-a").status_code == 200
+    assert _chat(client, "admin-a").status_code == 429
+    as_user("admin-b")
+    assert _chat(client, "admin-b").status_code == 200
+    # O visitante no mesmo IP continua com a própria cota do chat público.
+    assert client.post("/public/institution-p/chat", json={"message": "Oi?"}).status_code == 200

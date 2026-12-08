@@ -362,7 +362,7 @@ export const authApi = {
  */
 async function streamResponse(
   path: string,
-  payload: Record<string, string>,
+  payload: Record<string, unknown>,
   onToken: (token: string) => void,
   onDone: (completion?: PublicChatCompletion) => void,
   onError: (err: Error) => void,
@@ -412,16 +412,30 @@ async function streamResponse(
   }
 }
 
+/** Mensagem anterior da conversa, enviada para a IA entender perguntas de seguimento. */
+export type ChatTurn = { role: "user" | "assistant"; content: string };
+
+/** O backend aceita até 6 mensagens anteriores, cada uma com até 2000 caracteres. */
+export const CHAT_HISTORY_MAX_MESSAGES = 6;
+
+export function recentChatHistory(turns: ChatTurn[]): ChatTurn[] {
+  return turns
+    .map((turn) => ({ role: turn.role, content: turn.content.trim().slice(0, 2000) }))
+    .filter((turn) => turn.content.length > 0)
+    .slice(-CHAT_HISTORY_MAX_MESSAGES);
+}
+
 export function streamChat(
   message: string,
   tenantId: string,
   onToken: (token: string) => void,
   onDone: () => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  history: ChatTurn[] = [],
 ): Promise<void> {
   return streamResponse(
     "/chat",
-    { message, tenant_id: tenantId },
+    { message, tenant_id: tenantId, history: recentChatHistory(history) },
     onToken,
     onDone,
     onError,
@@ -434,11 +448,12 @@ export function streamPublicChat(
   publicSlug: string,
   onToken: (token: string) => void,
   onDone: (completion?: PublicChatCompletion) => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  history: ChatTurn[] = [],
 ): Promise<void> {
   return streamResponse(
     `/public/${encodeURIComponent(publicSlug)}/chat`,
-    { message },
+    { message, history: recentChatHistory(history) },
     onToken,
     onDone,
     onError,

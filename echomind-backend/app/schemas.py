@@ -19,13 +19,27 @@ from .runtime_config import chat_history_retention_days
 #  CHAT
 # ══════════════════════════════════════════════════════════════════════════════
 
+# Últimas mensagens da conversa enviadas junto com a pergunta (3 trocas).
+CHAT_HISTORY_MAX_MESSAGES = 6
+
+
+class ChatTurn(BaseModel):
+    """Uma mensagem anterior da conversa, mantida só no navegador do visitante."""
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=2000)
+
+    model_config = {"extra": "forbid"}
+
+
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000, examples=["Onde fica a secretaria?"])
     tenant_id: str = Field(..., min_length=1)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=CHAT_HISTORY_MAX_MESSAGES)
 
 
 class PublicChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000, examples=["Onde fica a secretaria?"])
+    history: list[ChatTurn] = Field(default_factory=list, max_length=CHAT_HISTORY_MAX_MESSAGES)
 
     model_config = {"extra": "forbid"}
 
