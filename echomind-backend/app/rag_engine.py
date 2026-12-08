@@ -51,7 +51,7 @@ from .database import (
     engine,
     utc_now,
 )
-from .unanswered_triage import classify_question_v1, question_fingerprint
+from .unanswered_triage import answer_admits_missing_information, classify_question_v1, question_fingerprint
 from .reranker import FastEmbedCrossEncoderReranker, Reranker, rerank_documents
 from .hybrid_search import (
     fuse_hybrid_results as _fuse_hybrid_results,
@@ -486,6 +486,11 @@ _config_cache: dict[str, tuple[float, dict]] = {}
 _CONFIG_TTL = 60.0
 
 
+def invalidate_tenant_config(tenant_id: str) -> None:
+    """Chamada após salvar a configuração para o chat usar os dados novos já."""
+    _config_cache.pop(tenant_id, None)
+
+
 def _load_config_cached(db: Session, tenant_id: str) -> dict:
     """Lê config da instituição com cache de 60s — evita SELECT a cada request."""
     now = time.monotonic()
@@ -495,9 +500,9 @@ def _load_config_cached(db: Session, tenant_id: str) -> dict:
 
     cfg = db.query(Config).filter(Config.tenant_id == tenant_id).first()
     data = {
-        "company_name": cfg.company_name if cfg else "nossa instituição",
+        "company_name": (cfg.company_name if cfg else None) or "nossa instituição",
         "website":      (cfg.website if cfg else None) or "o site da instituição",
-        "tone":         cfg.tone_of_voice if cfg else "profissional e cordial",
+        "tone":         (cfg.tone_of_voice if cfg else None) or "profissional e cordial",
         "description":  cfg.description if cfg else None,
         "phone":        cfg.phone if cfg else None,
         "address":      cfg.address if cfg else None,
@@ -654,10 +659,49 @@ def _validated_document_sources(
         and (key := chunk_key(document)) is not None
     }
     resolved: dict[tuple[str, str], str | None] = {}
-    if requested:
-        session = None
+    requested_faqs = {
+        str(document.metadata.get("source_id")) for document in eligible
+        if document.metadata.get("source_type") == "faq" and document.metadata.get("source_id")
+    }
+    current_faqs: dict[str, str] = {}
+    session = None
+    if requested_faqs:
+        # Um vetor de FAQ pode guardar o texto de antes de uma edicao cuja
+        # reindexacao falhou. O texto oficial vem do banco quando disponivel.
         try:
             session = (session_factory or SessionLocal)()
+            faq_rows = (
+                session.query(Faq.id, Faq.question, Faq.answer)
+                .filter(Faq.tenant_id == tenant_id, Faq.id.in_(sorted(requested_faqs)))
+                .all()
+            )
+            current_faqs = {
+                faq_id: f"Pergunta: {question}\nResposta: {answer}"
+                for faq_id, question, answer in faq_rows
+            }
+        except Exception as exc:
+            emit_event(
+                event="rag.retrieval-filter",
+                status="error",
+                stage="faq-state",
+                tenant_id=tenant_id,
+                error_code=safe_error_code(exc),
+                level=logging.WARNING,
+            )
+            if session is not None:
+                try:
+                    session.rollback()
+                except Exception:
+                    pass
+    for document in eligible:
+        if document.metadata.get("source_type") == "faq":
+            content = current_faqs.get(str(document.metadata.get("source_id")))
+            if content is not None:
+                document.page_content = content
+    if requested:
+        try:
+            if session is None:
+                session = (session_factory or SessionLocal)()
             rows = (
                 session.query(DocumentChunk.document_id, DocumentChunk.id, DocumentChunkParent.id)
                 .join(
@@ -690,9 +734,8 @@ def _validated_document_sources(
                 error_code=safe_error_code(exc),
                 level=logging.WARNING,
             )
-        finally:
-            if session is not None:
-                session.close()
+    if session is not None:
+        session.close()
 
     return [
         document for document in eligible
@@ -1258,13 +1301,7 @@ class RAGEngine:
                 yield token
 
         # Detecta se o LLM confessou não saber — mesmo com docs disponíveis
-        _negative_markers = (
-            "não tenho essa informação",
-            "não tenho informações",
-            "não possuo essa informação",
-            "não encontrei informações",
-        )
-        answered = not any(m in full_answer.lower() for m in _negative_markers)
+        answered = not answer_admits_missing_information(full_answer)
         self.last_had_docs = answered
         if not answered:
             emit_event(
@@ -1526,6 +1563,18 @@ def register_unanswered_question(question: str, tenant_id: str, db: Session) -> 
         .first()
     )
     if suppressed:
+        # Mantém a decisão "Ignorar" viva enquanto a pergunta seguir chegando;
+        # a retenção só a descarta quando o grupo fica inativo pelo prazo.
+        ignored = (
+            db.query(UnansweredQuestion)
+            .filter(
+                UnansweredQuestion.tenant_id == tenant_id,
+                UnansweredQuestion.id == suppressed.question_id,
+            )
+            .first()
+        )
+        if ignored is not None:
+            ignored.last_asked = utc_now()
         emit_event(
             event="rag.unanswered-triage",
             status="success",

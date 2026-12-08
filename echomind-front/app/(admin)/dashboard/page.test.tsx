@@ -52,17 +52,28 @@ describe("DashboardPage", () => {
     expect(api.getRagMetrics).toHaveBeenCalledWith(30);
   });
 
-  it("preserva zeros/listas vazias na falha principal sem ocultar o estado RAG independente", async () => {
-    api.get.mockRejectedValue(new Error("detalhe interno principal"));
+  it("mostra a falha principal sem fingir zero uso e sem ocultar o estado RAG independente", async () => {
+    api.get.mockRejectedValueOnce(new Error("detalhe interno principal"));
     api.getRagMetrics.mockRejectedValue(new Error("detalhe interno RAG"));
+    const user = userEvent.setup();
     render(<DashboardPage />);
-    expect(await screen.findByText("—")).toBeInTheDocument();
-    expect(screen.getAllByText("0")).toHaveLength(2);
-    expect(screen.getByText("0%")).toBeInTheDocument();
+    expect(await screen.findByText(/Não foi possível carregar os indicadores do atendimento/)).toBeInTheDocument();
+    expect(screen.getAllByText("—")).toHaveLength(4);
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
     expect(screen.getAllByText("Nenhum dado disponível ainda.")).toHaveLength(2);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar as métricas do RAG.");
+    expect(await screen.findByText("Não foi possível carregar as métricas do RAG.")).toBeInTheDocument();
     expect(screen.queryByText(/detalhe interno/)).not.toBeInTheDocument();
     expect(screen.queryByText("1.284")).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Tentar novamente" })[0]);
+    expect(await screen.findByText("1.234.567.890")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("mostra sem avaliações em vez de 0% quando ninguém avaliou", async () => {
+    api.get.mockResolvedValue({ ...dashboard, satisfaction_rate: null, feedback_count: 0 });
+    render(<DashboardPage />);
+    expect(await screen.findByText("Sem avaliações")).toBeInTheDocument();
+    expect(screen.queryByText("0%")).not.toBeInTheDocument();
   });
 
   it("mantém os indicadores disponíveis durante carregamento e falha RAG", async () => {

@@ -178,7 +178,7 @@ def test_review_requires_approval_before_conversion(db, client, monkeypatch):
 
 def test_unanswered_metric_is_emitted_before_triage(client, fake_rag_engine):
     fake_rag_engine.has_context = False
-    with patch("app.main.emit_event") as emit, patch("app.main._register_unanswered_standalone"):
+    with patch("app.main.emit_event") as emit:
         response = client.post(
             "/chat", json={"message": "PORRA!!!", "tenant_id": "test-admin"}
         )

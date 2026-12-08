@@ -16,6 +16,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from .database import RagMetricDaily, SessionLocal
+from .schemas import sao_paulo_today
 
 
 RAG_METRIC_RETENTION_DAYS = 90
@@ -236,7 +237,7 @@ def record_metric_event(
     if not normalized_tenant or deltas is None:
         return False
 
-    day = metric_date or datetime.now(timezone.utc).date()
+    day = metric_date or sao_paulo_today()
     now = datetime.now(timezone.utc)
     values: dict[str, object] = {
         "tenant_id": normalized_tenant,
@@ -298,7 +299,7 @@ def purge_expired_metrics(
     today: date | None = None,
 ) -> int:
     """Mantem somente o dia atual e os 89 anteriores para um tenant."""
-    reference_date = today or datetime.now(timezone.utc).date()
+    reference_date = today or sao_paulo_today()
     cutoff = reference_date - timedelta(days=RAG_METRIC_RETENTION_DAYS - 1)
     result = db.execute(
         delete(RagMetricDaily).where(
@@ -362,7 +363,7 @@ def get_rag_metrics(
     if not 1 <= days <= RAG_METRIC_MAX_PERIOD_DAYS:
         raise ValueError("Periodo de metricas fora do limite permitido.")
 
-    end_date = today or datetime.now(timezone.utc).date()
+    end_date = today or sao_paulo_today()
     start_date = end_date - timedelta(days=days - 1)
     rows = db.execute(
         select(RagMetricDaily)

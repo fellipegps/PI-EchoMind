@@ -92,7 +92,6 @@ def test_expired_deleted_offers_are_rejected_but_cleanup_does_not_block_submissi
 def test_public_chat_and_confirmation_work_without_privacy_configuration(client, db, fake_rag_engine):
     config = client.get("/config").json()
     assert config["privacy_ready"] is False
-    assert config["chat_retention_enabled"] is True
     fake_rag_engine.has_context = False
     path = f"/public/{config['public_slug']}"
     token = offer(client, path)
@@ -119,13 +118,52 @@ def test_failures_roll_back_receipt_and_queue_and_allow_retry(client, db, public
     assert db.query(UnansweredQuestion).one().count == 1
 
 
+def done_payload(client, path, question="Onde fica a secretaria?"):
+    response = client.post(f"{path}/chat", json={"message": question}, headers={"Accept": "text/event-stream"})
+    frames = events(response)
+    assert frames[-1][0] == "done"
+    return frames[-1][1]
+
+
 def test_answered_and_faq_cache_do_not_offer_handoff(client, db, public_chat, fake_rag_engine):
     fake_rag_engine.has_context = True
-    assert offer(client, public_chat) is None
+    answered = done_payload(client, public_chat)
     with patch("app.crud.find_cached_faq_answer", return_value=("faq", "Resposta pública")), patch("app.crud.increment_faq_consult"):
-        assert offer(client, public_chat) is None
-    assert all(row.unanswered_token_hash is None for row in db.query(Interaction).all())
+        cached = done_payload(client, public_chat)
+    for payload in (answered, cached):
+        assert payload["unanswered_token"] is None
+        # O token de avaliação não serve para encaminhar uma pergunta respondida.
+        assert len(payload["feedback_token"]) == 43
+        assert client.post(f"{public_chat}/unanswered", json={"token": payload["feedback_token"]}).status_code == 400
     assert db.query(UnansweredQuestion).count() == 0
+
+
+def test_visitor_feedback_counts_once_and_feeds_the_dashboard(client, db, public_chat, fake_rag_engine):
+    fake_rag_engine.has_context = True
+    helpful = done_payload(client, public_chat)["feedback_token"]
+    unhelpful = done_payload(client, public_chat, "Qual o horário da biblioteca?")["feedback_token"]
+    for _ in range(2):
+        assert client.post(f"{public_chat}/feedback", json={"token": helpful, "helpful": True}).status_code == 204
+    assert client.post(f"{public_chat}/feedback", json={"token": helpful, "helpful": False}).status_code == 204
+    assert client.post(f"{public_chat}/feedback", json={"token": unhelpful, "helpful": False}).status_code == 204
+    feedback_rows = db.query(Interaction).filter(Interaction.question == "").all()
+    assert sorted(row.feedback_helpful for row in feedback_rows) == [False, True]
+    assert all(row.answer is None for row in feedback_rows)
+
+
+def test_feedback_rejects_invented_expired_and_other_institution_tokens(client, db, public_chat, fake_rag_engine, privacy_config_data):
+    fake_rag_engine.has_context = True
+    token = done_payload(client, public_chat)["feedback_token"]
+    db.add(Config(tenant_id="other", public_slug="other", company_name="Other", **privacy_config_data))
+    db.commit()
+    assert client.post("/public/other/feedback", json={"token": token, "helpful": True}).status_code == 400
+    assert client.post(f"{public_chat}/feedback", json={"token": "x" * 43, "helpful": True}).status_code == 400
+    assert client.post(f"{public_chat}/feedback", json={"token": token}).status_code == 422
+    row = db.query(Interaction).one()
+    row.asked_at = utc_now() - HANDOFF_TTL - timedelta(seconds=1)
+    db.commit()
+    assert client.post(f"{public_chat}/feedback", json={"token": token, "helpful": True}).status_code == 400
+    assert db.query(Interaction).count() == 1
 
 
 @pytest.mark.parametrize("partial", [False, True])

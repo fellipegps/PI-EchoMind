@@ -10,6 +10,7 @@ import hashlib
 import os
 import posixpath
 import unicodedata
+import zipfile
 from dataclasses import dataclass
 from io import BytesIO
 from typing import TYPE_CHECKING, BinaryIO, Iterator, Sequence
@@ -110,6 +111,19 @@ class EncryptedPdfError(DocumentExtractionError):
 
 class PdfOcrNotSupportedError(DocumentExtractionError):
     """O PDF nao possui camada textual suficiente para este MVP."""
+
+
+class ExtractedContentTooLargeError(DocumentExtractionError):
+    """O arquivo cabe no limite de upload, mas expande além do permitido."""
+
+
+# Um DOCX ou PDF de 10 MB pode descompactar para GBs (zip/flate bomb) e
+# derrubar o único processo da API. Estes tetos ficam muito acima de
+# documentos institucionais reais.
+MAX_DOCX_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+MAX_DOCX_ARCHIVE_ENTRIES = 5000
+MAX_PDF_PAGES = 2000
+MAX_EXTRACTED_CHARACTERS = 5_000_000
 
 
 class DocumentChunkingError(DocumentExtractionError):
@@ -460,6 +474,30 @@ def _is_heading(paragraph: Paragraph) -> bool:
     return bool(style and style.style_id.startswith("Heading"))
 
 
+def _count_extracted(total: int, text: str) -> int:
+    total += len(text)
+    if total > MAX_EXTRACTED_CHARACTERS:
+        raise ExtractedContentTooLargeError(
+            "O documento tem texto demais para ser processado."
+        )
+    return total
+
+
+def _check_docx_expansion(content: bytes) -> None:
+    """Recusa DOCX cujo conteúdo descompactado excede o teto, antes de abri-lo."""
+    try:
+        with zipfile.ZipFile(BytesIO(content)) as archive:
+            entries = archive.infolist()
+    except (zipfile.BadZipFile, OSError, ValueError) as exc:
+        raise InvalidDocumentContentError("O conteudo DOCX nao e valido.") from exc
+    if len(entries) > MAX_DOCX_ARCHIVE_ENTRIES or (
+        sum(entry.file_size for entry in entries) > MAX_DOCX_UNCOMPRESSED_BYTES
+    ):
+        raise ExtractedContentTooLargeError(
+            "O DOCX descompactado excede o limite de processamento."
+        )
+
+
 def extract_docx(content: bytes) -> ExtractedDocument:
     """Extrai parágrafos e tabelas DOCX em sua ordem real de documento."""
 
@@ -468,18 +506,21 @@ def extract_docx(content: bytes) -> ExtractedDocument:
     if not content:
         raise EmptyExtractedDocumentError("O documento nao contem texto utilizavel.")
 
+    _check_docx_expansion(content)
     try:
         document = Document(BytesIO(content))
     except Exception as exc:
         raise InvalidDocumentContentError("O conteudo DOCX nao e valido.") from exc
 
     blocks: list[ExtractedTextBlock] = []
+    extracted_characters = 0
     current_section: str | None = None
     for item in _iter_docx_body_items(document):
         if isinstance(item, Paragraph):
             text = _paragraph_text(item)
             if not text:
                 continue
+            extracted_characters = _count_extracted(extracted_characters, text)
             if _is_heading(item):
                 current_section = text
                 blocks.append(ExtractedTextBlock(text=text))
@@ -488,6 +529,7 @@ def extract_docx(content: bytes) -> ExtractedDocument:
         else:
             text = _table_text(item)
             if text:
+                extracted_characters = _count_extracted(extracted_characters, text)
                 blocks.append(ExtractedTextBlock(text=text, section=current_section))
 
     return _build_extracted_document(blocks)
@@ -504,13 +546,19 @@ def extract_pdf(content: bytes) -> ExtractedDocument:
         if reader.is_encrypted:
             raise EncryptedPdfError("O PDF criptografado nao pode ser aberto.")
 
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise ExtractedContentTooLargeError(
+                f"O PDF tem mais de {MAX_PDF_PAGES} paginas."
+            )
         blocks: list[ExtractedTextBlock] = []
+        extracted_characters = 0
         for page_number, page in enumerate(reader.pages, start=1):
             extracted_text = page.extract_text()
             text = _normalize_line_endings(extracted_text or "").strip()
             if text:
+                extracted_characters = _count_extracted(extracted_characters, text)
                 blocks.append(ExtractedTextBlock(text=text, page=page_number))
-    except EncryptedPdfError:
+    except (EncryptedPdfError, ExtractedContentTooLargeError):
         raise
     except Exception as exc:
         raise InvalidPdfError("O conteudo PDF nao e valido.") from exc

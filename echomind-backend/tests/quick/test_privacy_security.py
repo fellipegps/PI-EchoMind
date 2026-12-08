@@ -78,7 +78,7 @@ def test_retention_preview_and_apply_are_scoped_and_keep_recent_data(db):
         db.add(Interaction(tenant_id=tenant, question="Pergunta pessoal", answer="Resposta", asked_at=timestamp))
         question = UnansweredQuestion(
             tenant_id=tenant, canonical_question="Pergunta pessoal", first_asked=timestamp,
-            last_asked=now, converted=True,
+            last_asked=timestamp, converted=True,
         )
         db.add(question)
         db.flush()
@@ -101,3 +101,42 @@ def test_retention_preview_and_apply_are_scoped_and_keep_recent_data(db):
 def test_retention_rejects_empty_tenant(db):
     with pytest.raises(ValueError):
         purge_chat_data(db, tenant_id=" ", cutoff=datetime.now(timezone.utc), apply=True)
+
+
+def test_retention_keeps_recurring_triage_but_drops_old_variants(db):
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=30)
+    recurring = UnansweredQuestion(
+        tenant_id="tenant-a", canonical_question="Qual o prazo da matrícula?",
+        similar_questions='["prazo matricula?"]', count=12,
+        first_asked=now - timedelta(days=60), last_asked=now - timedelta(days=1),
+    )
+    inactive = UnansweredQuestion(
+        tenant_id="tenant-a", canonical_question="Pergunta antiga",
+        first_asked=now - timedelta(days=60), last_asked=now - timedelta(days=31),
+    )
+    ignored = UnansweredQuestion(
+        tenant_id="tenant-a", canonical_question="Pergunta ignorada", triage_status="ignored",
+        first_asked=now - timedelta(days=60), last_asked=now - timedelta(days=2),
+    )
+    db.add_all([recurring, inactive, ignored])
+    db.flush()
+    db.add(UnansweredSuppression(
+        tenant_id="tenant-a", fingerprint="a" * 64, question_id=ignored.id,
+        created_at=now - timedelta(days=60),
+    ))
+    db.add(UnansweredSuppression(
+        tenant_id="tenant-a", fingerprint="b" * 64, question_id=inactive.id,
+        created_at=now - timedelta(days=60),
+    ))
+    db.flush()
+
+    counts = purge_chat_data(db, tenant_id="tenant-a", cutoff=cutoff, apply=True)
+
+    assert counts == {"suppressions": 1, "unanswered": 1, "interactions": 0}
+    db.expire_all()
+    kept = {row.canonical_question: row for row in db.query(UnansweredQuestion).all()}
+    assert set(kept) == {"Qual o prazo da matrícula?", "Pergunta ignorada"}
+    assert kept["Qual o prazo da matrícula?"].count == 12
+    assert kept["Qual o prazo da matrícula?"].similar_questions == "[]"
+    assert [row.question_id for row in db.query(UnansweredSuppression).all()] == [ignored.id]

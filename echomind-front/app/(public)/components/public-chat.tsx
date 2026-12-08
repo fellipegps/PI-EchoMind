@@ -1,5 +1,5 @@
 import type { ComponentProps, FormEvent, RefObject } from "react";
-import { ChevronRight, Loader2, Send, Sparkles } from "lucide-react";
+import { ChevronRight, Loader2, Send, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import Markdown from "react-markdown";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { EventSummary } from "./public-events";
 export type ChatMessage = {
   id: number; role: "assistant" | "user"; content: string;
   handoff?: { token: string; status: "offered" | "sending" | "sent" | "declined"; error?: string };
+  feedback?: { token: string; status: "idle" | "sending" | "sent"; helpful?: boolean; error?: string };
 };
 
 const markdownComponents = {
@@ -45,7 +46,7 @@ function FaqSuggestions({ faqs, disabled, onQuestion, auxiliary = false }: {
 }
 
 export function PublicChat({ messages, scrollRef, input, onInput, onSubmit, onQuestion, faqs,
-  sending, waitingForFirstToken, blocked, portalLoading, portalError, chatError, onHandoff, onDeclineHandoff }: {
+  sending, waitingForFirstToken, blocked, portalLoading, portalError, chatError, onHandoff, onDeclineHandoff, onFeedback }: {
   messages: ChatMessage[];
   scrollRef: RefObject<HTMLDivElement | null>;
   input: string;
@@ -61,6 +62,7 @@ export function PublicChat({ messages, scrollRef, input, onInput, onSubmit, onQu
   chatError: string;
   onHandoff: (messageId: number) => void;
   onDeclineHandoff: (messageId: number) => void;
+  onFeedback?: (messageId: number, helpful: boolean) => void;
 }) {
   return (
     <div className="min-w-0 rounded-xl border border-border bg-card text-card-foreground shadow-sm">
@@ -92,6 +94,18 @@ export function PublicChat({ messages, scrollRef, input, onInput, onSubmit, onQu
                       <Button type="button" disabled={message.handoff.status === "sending"} onClick={() => onHandoff(message.id)}>{message.handoff.status === "sending" ? "Enviando pergunta…" : "Enviar pergunta"}</Button>
                       <Button type="button" variant="outline" disabled={message.handoff.status === "sending"} onClick={() => onDeclineHandoff(message.id)}>Agora não</Button>
                     </div>
+                  </>}
+                </div>
+              ) : null}
+              {message.feedback && onFeedback ? (
+                <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  {message.feedback.status === "sent" ? <p role="status" className="text-sm text-muted-foreground">Obrigado pela avaliação.</p> : <>
+                    <p className="text-sm text-muted-foreground">Esta resposta ajudou?</p>
+                    <div role="group" aria-label="Avaliação da resposta" className="flex gap-1">
+                      <Button type="button" size="icon" variant="ghost" aria-label="Sim, a resposta ajudou" disabled={message.feedback.status === "sending"} onClick={() => onFeedback(message.id, true)}><ThumbsUp aria-hidden="true" className="size-4" /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label="Não, a resposta não ajudou" disabled={message.feedback.status === "sending"} onClick={() => onFeedback(message.id, false)}><ThumbsDown aria-hidden="true" className="size-4" /></Button>
+                    </div>
+                    {message.feedback.error ? <p role="alert" className="w-full text-sm text-destructive">{message.feedback.error}</p> : null}
                   </>}
                 </div>
               ) : null}

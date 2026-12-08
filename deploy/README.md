@@ -146,6 +146,30 @@ relatórios. Não imprimir `docker inspect` completo. Mantenha um worker,
 e o DuckDNS apontando para o IP público da máquina. Caddy renova o certificado;
 os volumes `proxy_data` e `proxy_config` preservam seu estado.
 
+## Login do painel
+
+O cadastro do painel é público, pela página `/registrar-conta`. Em
+Configurações, a pessoa pode trocar a senha e o e-mail de login. A troca de
+e-mail confere a senha atual e não envia confirmação ao novo endereço, por isso
+o endereço deve ser digitado com cuidado.
+
+A validação do token fica em cache por `AUTH_CACHE_TTL_SECONDS` (60 s por padrão,
+nunca além da expiração do token). Uma sessão encerrada pode continuar aceita por até esse prazo.
+
+## Migration 0031
+
+A `0031` troca o trigger de métricas para agrupar pelo dia de São Paulo e cria o
+índice único `uq_config_tenant_id`. Antes de aplicar, confira se nenhum tenant
+tem duas configurações; se tiver, a migration para com erro e nada muda:
+
+```sql
+SELECT tenant_id, count(*) FROM public.config GROUP BY tenant_id HAVING count(*) > 1;
+```
+
+Linhas antigas de `chat_metric_daily` continuam no dia UTC em que foram gravadas;
+só as novas perguntas usam o dia local. O rollback (`downgrade`) remove o índice e
+volta o trigger para UTC.
+
 ## Frontend e autenticacao
 
 Na Vercel, produção acompanha `main`. Configure `NEXT_PUBLIC_API_URL` com a URL
