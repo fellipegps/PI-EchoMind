@@ -35,7 +35,8 @@ export default function SettingsPage() {
   useEffect(() => {
     configApi
       .get()
-      .then((cfg) => setForm(cfg))
+      // A controladora costuma ser a própria instituição: sugere o nome cadastrado.
+      .then((cfg) => setForm({ ...cfg, privacy_controller: cfg.privacy_controller || cfg.company_name || "" }))
       .catch(() => {
         // Sem config ainda — usa defaults (backend vai criar no PUT)
       })

@@ -5,14 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock("@/lib/api", () => ({ configApi: { get: mocks.get, save: mocks.save } }));
 vi.mock("sonner", () => ({ toast: { success: mocks.success, error: mocks.error } }));
+vi.mock("./change-password-card", () => ({ ChangePasswordCard: () => null }));
 vi.mock("./public-portal-card", () => ({ PublicPortalCard: ({ publicSlug }: { publicSlug: string }) => <div aria-label="Slug retornado">{publicSlug}</div> }));
 import SettingsPage from "./page";
+import { LEGAL_BASIS_OPTIONS, suggestedPurpose } from "./privacy-settings-card";
 
 const config = {
   id: "internal-id", public_slug: "instituicao", company_name: "Instituição de teste", description: "Contexto de teste",
   tone_of_voice: "descontraído e jovem", chat_voice_gender: "masculina", website: "https://example.test", phone: "0000",
   address: "Rua fictícia", business_hours: "9h–18h", updated_at: null,
-  chat_retention_days: 30, chat_retention_enabled: true,
+  chat_retention_days: 30,
 };
 
 describe("Configurações — contrato DS-15 com simplificação autorizada", () => {
@@ -78,17 +80,18 @@ describe("Configurações — contrato DS-15 com simplificação autorizada", ()
   it("salva o aviso sem enviar alterações à retenção definida no servidor", async () => {
     const privacy = {
       privacy_controller: "Instituição Sintética", privacy_email: "privacidade@example.com",
-      privacy_purpose: "Atendimento institucional ao público.", privacy_legal_basis: "Base aprovada pela instituição.",
+      privacy_purpose: "Atendimento institucional ao público.", privacy_legal_basis: LEGAL_BASIS_OPTIONS[1],
     };
     mocks.save.mockResolvedValue({ ...config, ...privacy, privacy_ready: true });
     const user = userEvent.setup();
     render(<SettingsPage />);
     await screen.findByLabelText("Instituição responsável pelos dados");
+    await user.clear(screen.getByLabelText("Instituição responsável pelos dados"));
     await user.type(screen.getByLabelText("Instituição responsável pelos dados"), privacy.privacy_controller);
     await user.clear(screen.getByLabelText("E-mail para pedidos de privacidade"));
     await user.type(screen.getByLabelText("E-mail para pedidos de privacidade"), privacy.privacy_email);
     await user.type(screen.getByLabelText("Finalidade do uso dos dados no chat"), privacy.privacy_purpose);
-    await user.type(screen.getByLabelText("Base legal definida pela instituição"), privacy.privacy_legal_basis);
+    await user.selectOptions(screen.getByLabelText("Base legal definida pela instituição"), privacy.privacy_legal_basis);
     const retention = screen.getByRole("region", { name: "Prazo de retenção do histórico" });
     expect(within(retention).getByText("30 dias")).toBeInTheDocument();
     expect(within(retention).queryByRole("spinbutton")).not.toBeInTheDocument();
@@ -113,10 +116,10 @@ describe("Configurações — contrato DS-15 com simplificação autorizada", ()
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  it.each(["UniEVANGÉLICA", "Instituição sintética", " unievangelica "])("não cria uma política a partir do nome da instituição: %s", async company => {
+  it.each(["UniEVANGÉLICA", "Instituição sintética"])("sugere só o responsável a partir do nome, sem salvar: %s", async company => {
     mocks.get.mockResolvedValue({ ...config, company_name: company, privacy_ready: false });
     render(<SettingsPage />);
-    expect(await screen.findByLabelText("Instituição responsável pelos dados")).toHaveValue("");
+    expect(await screen.findByLabelText("Instituição responsável pelos dados")).toHaveValue(company);
     expect(screen.getByLabelText("E-mail para pedidos de privacidade")).toHaveValue("");
     expect(screen.getByLabelText("Finalidade do uso dos dados no chat")).toHaveValue("");
     expect(screen.getByText("30 dias")).toBeInTheDocument();
@@ -125,18 +128,41 @@ describe("Configurações — contrato DS-15 com simplificação autorizada", ()
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
+  it("preenche a finalidade sugerida só quando a pessoa pede", async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+    const purpose = await screen.findByLabelText("Finalidade do uso dos dados no chat");
+    expect(purpose).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Usar texto sugerido" }));
+    expect(purpose).toHaveValue(suggestedPurpose(config.company_name));
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("aceita outra hipótese legal descrita pela instituição", async () => {
+    const user = userEvent.setup();
+    mocks.save.mockImplementation(async (data: object) => ({ ...config, ...data, privacy_ready: false }));
+    render(<SettingsPage />);
+    await user.selectOptions(await screen.findByLabelText("Base legal definida pela instituição"), "outra");
+    await user.type(screen.getByLabelText("Descreva a base legal"), "Exercício regular de direitos (art. 7º, VI)");
+    await user.click(screen.getByRole("button", { name: "Salvar privacidade" }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
+      privacy_legal_basis: "Exercício regular de direitos (art. 7º, VI)",
+    })));
+  });
+
   it("preserva o aviso cadastrado e mostra o prazo informado pelo servidor", async () => {
     const existing = {
       privacy_controller: "Responsável cadastrado", privacy_email: "equipe@example.test",
       privacy_purpose: "Finalidade já cadastrada", privacy_legal_basis: "Base já cadastrada",
-      chat_retention_days: 60, chat_retention_enabled: true, privacy_ready: true,
+      chat_retention_days: 60, privacy_ready: true,
     };
     mocks.get.mockResolvedValue({ ...config, company_name: "UniEVANGÉLICA", ...existing });
     render(<SettingsPage />);
     expect(await screen.findByLabelText("Instituição responsável pelos dados")).toHaveValue(existing.privacy_controller);
     expect(screen.getByLabelText("Finalidade do uso dos dados no chat")).toHaveValue(existing.privacy_purpose);
     expect(screen.getByText("60 dias")).toBeInTheDocument();
-    expect(screen.getByLabelText("Base legal definida pela instituição")).toHaveValue(existing.privacy_legal_basis);
+    expect(screen.getByLabelText("Base legal definida pela instituição")).toHaveValue("outra");
+    expect(screen.getByLabelText("Descreva a base legal")).toHaveValue(existing.privacy_legal_basis);
     expect(screen.getByLabelText("E-mail para pedidos de privacidade")).toHaveValue(existing.privacy_email);
     expect(mocks.save).not.toHaveBeenCalled();
   });
@@ -156,7 +182,7 @@ describe("Configurações — contrato DS-15 com simplificação autorizada", ()
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(draft));
     expect(screen.getByText(/Você pode continuar testando o chat/)).toBeInTheDocument();
     expect(basis).toHaveValue("");
-    expect(screen.getByText(/A limpeza automática remove interações/)).toBeInTheDocument();
+    expect(screen.getByText(/A limpeza automática roda a cada hora/)).toBeInTheDocument();
     expect(mocks.save).toHaveBeenCalledTimes(1);
   });
 
