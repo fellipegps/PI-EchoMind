@@ -49,6 +49,10 @@ _current_context: ContextVar[LogContext | None] = ContextVar(
     "echomind_log_context",
     default=None,
 )
+_metric_persistence_suppressed: ContextVar[bool] = ContextVar(
+    "echomind_metric_persistence_suppressed",
+    default=False,
+)
 
 
 def new_correlation_id() -> str:
@@ -109,6 +113,24 @@ def bind_log_context(
         yield context
     finally:
         _current_context.reset(token)
+
+
+@contextmanager
+def suppress_metric_persistence() -> Iterator[None]:
+    """Mantém os logs, mas impede que eventos alimentem métricas agregadas.
+
+    Usado pelo chat de teste do administrador: as perguntas de teste não podem
+    contar como atendimento real no dashboard.
+    """
+    token = _metric_persistence_suppressed.set(True)
+    try:
+        yield
+    finally:
+        _metric_persistence_suppressed.reset(token)
+
+
+def metric_persistence_suppressed() -> bool:
+    return _metric_persistence_suppressed.get()
 
 
 def safe_error_code(error: BaseException | str) -> str:
@@ -195,7 +217,11 @@ def emit_event(
         # Observabilidade nunca pode alterar a resposta ou o processamento principal.
         pass
     try:
-        if _metric_sink is not None and log_context.tenant_id:
+        if (
+            _metric_sink is not None
+            and log_context.tenant_id
+            and not _metric_persistence_suppressed.get()
+        ):
             _metric_sink(log_context.tenant_id, payload)
     except Exception:
         # A agregacao operacional tambem nunca pode afetar o fluxo principal.

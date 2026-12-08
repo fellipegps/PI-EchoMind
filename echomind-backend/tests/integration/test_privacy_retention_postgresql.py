@@ -38,8 +38,13 @@ def test_scheduled_cleanup_uses_server_policy_and_preserves_metrics_on_postgresq
                     tenant_id=tenant, public_slug=tenant, company_name="Synthetic",
                     privacy_controller="Synthetic", privacy_email="privacy@example.com",
                     privacy_purpose="Atendimento sintético", privacy_legal_basis="Teste sintético",
-                    chat_retention_days=3650, chat_retention_enabled=enabled,
                 ))
+                db.flush()
+                # Colunas legadas: continuam no banco, mas o servidor as ignora.
+                db.execute(text(
+                    "UPDATE config SET chat_retention_days=3650, chat_retention_enabled=:enabled "
+                    "WHERE tenant_id=:tenant"
+                ), {"enabled": enabled, "tenant": tenant})
                 db.add_all([
                     Interaction(tenant_id=tenant, question="old synthetic", asked_at=now-timedelta(days=40)),
                     Interaction(tenant_id=tenant, question="recent synthetic", asked_at=now),

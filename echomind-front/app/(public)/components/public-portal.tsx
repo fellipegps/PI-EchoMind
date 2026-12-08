@@ -5,8 +5,8 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { publicPortalApi, streamPublicChat, submitPublicUnanswered } from "@/lib/api";
-import type { PublicEvent, PublicFaq } from "@/lib/api";
+import { publicPortalApi, streamPublicChat, submitPublicFeedback, submitPublicUnanswered } from "@/lib/api";
+import type { ChatTurn, PublicEvent, PublicFaq } from "@/lib/api";
 
 import { PublicCampusNavigator } from "./public-campus-navigator";
 import { PortalSectionHeading, PortalShell, type PortalTabId as TabId } from "./public-portal-shell";
@@ -48,6 +48,7 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
   const nextMessageId = useRef(2);
   const firstToken = useRef(true);
   const submittingHandoffs = useRef(new Set<number>());
+  const submittingFeedback = useRef(new Set<number>());
   const chatScroll = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -131,13 +132,19 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
           const token = completion.unanswered_token;
           setMessages(current => current.map(message => message.id === assistantMessageId
             ? { ...message, handoff: { token, status: "offered" } } : message));
+        } else if (completion?.feedback_token && assistantMessageId !== undefined) {
+          // Respostas sem informação já oferecem o encaminhamento; as demais podem ser avaliadas.
+          const token = completion.feedback_token;
+          setMessages(current => current.map(message => message.id === assistantMessageId
+            ? { ...message, feedback: { token, status: "idle" } } : message));
         }
       },
       () => {
         setSending(false);
         setWaitingForFirstToken(false);
         setChatError("Não foi possível obter uma resposta agora. Tente novamente em instantes.");
-      }
+      },
+      history,
     );
   };
 
@@ -157,6 +164,24 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
     } catch {
       changeHandoff(id, { status: "offered", error: "Não foi possível encaminhar a pergunta. Tente novamente. Se o prazo expirou, faça a pergunta novamente." });
     } finally { submittingHandoffs.current.delete(id); }
+  };
+
+  const changeFeedback = (id: number, update: Partial<NonNullable<ChatMessage["feedback"]>>) => {
+    setMessages(current => current.map(message => message.id === id && message.feedback
+      ? { ...message, feedback: { ...message.feedback, ...update } } : message));
+  };
+
+  const sendFeedback = async (id: number, helpful: boolean) => {
+    const feedback = messages.find(message => message.id === id)?.feedback;
+    if (!feedback || feedback.status !== "idle" || submittingFeedback.current.has(id)) return;
+    submittingFeedback.current.add(id);
+    changeFeedback(id, { status: "sending", helpful, error: undefined });
+    try {
+      await submitPublicFeedback(normalizedSlug, feedback.token, helpful);
+      changeFeedback(id, { status: "sent", token: "" });
+    } catch {
+      changeFeedback(id, { status: "idle", error: "Não foi possível registrar a avaliação. Tente novamente." });
+    } finally { submittingFeedback.current.delete(id); }
   };
 
   const submitChat = (event: FormEvent<HTMLFormElement>) => {
@@ -181,7 +206,8 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
                 blocked={sending || portalLoading || Boolean(portalError)} portalLoading={portalLoading}
                 portalError={portalError} chatError={chatError}
                 onHandoff={id => void sendHandoff(id)}
-                onDeclineHandoff={id => changeHandoff(id, { status: "declined", token: "", error: undefined })} />
+                onDeclineHandoff={id => changeHandoff(id, { status: "declined", token: "", error: undefined })}
+                onFeedback={(id, helpful) => void sendFeedback(id, helpful)} />
             </section>
           )}
 

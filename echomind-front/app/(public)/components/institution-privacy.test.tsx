@@ -12,7 +12,7 @@ it("publica o contato, a finalidade e o prazo da instituição correta", async (
     company_name: "Instituição Sintética", privacy_controller: "Controlador Sintético",
     privacy_email: "privacidade@example.com", privacy_purpose: "Atendimento ao público.",
     privacy_legal_basis: "Base aprovada", chat_retention_days: 30,
-    chat_retention_enabled: true, privacy_ready: true,
+    privacy_ready: true,
   });
   render(<InstitutionPrivacy publicSlug="instituicao-sintetica" />);
   expect(await screen.findByText(/Controlador: Controlador Sintético/)).toBeInTheDocument();

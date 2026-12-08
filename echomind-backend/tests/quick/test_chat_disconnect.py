@@ -120,7 +120,7 @@ async def test_cancelled_public_chat_saves_partial_history_without_handoff(clien
         if message["type"] == "http.response.body":
             disconnect.set()
 
-    with patch.object(fake_rag_engine, "astream_chat", side_effect=slow_answer), patch("app.main._register_unanswered_standalone") as automatic:
+    with patch.object(fake_rag_engine, "astream_chat", side_effect=slow_answer):
         response = await _stream_chat_for_tenant(message="Pergunta sintética", tenant_id="test-admin", db=db,
                                                 public_handoff=True, event_stream=event_stream)
         await asyncio.wait_for(response(scope(), receive, send), timeout=2)
@@ -129,5 +129,4 @@ async def test_cancelled_public_chat_saves_partial_history_without_handoff(clien
     assert row.answer == "Resposta parcial" and not row.was_answered
     assert row.unanswered_token_hash is None and row.unanswered_submitted_at is None
     assert db.query(UnansweredQuestion).count() == 0
-    automatic.assert_not_called()
     assert b"event: done" not in b"".join(message.get("body", b"") for message in messages)

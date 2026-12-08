@@ -32,6 +32,14 @@ it.each([
   await expect(readChatStream(response([new TextEncoder().encode(stream)]), vi.fn(), true)).rejects.toThrow();
 });
 
+it("aceita o token de avaliação e recusa um token de avaliação malformado", async () => {
+  const feedback = "f".repeat(43);
+  const valid = new TextEncoder().encode(event("token", { text: "Ok" }) + event("done", { unanswered_token: null, feedback_token: feedback }));
+  expect(await readChatStream(response([valid]), () => {}, true)).toEqual({ unanswered_token: null, feedback_token: feedback });
+  const invalid = new TextEncoder().encode(event("token", { text: "Ok" }) + event("done", { unanswered_token: null, feedback_token: "curto" }));
+  await expect(readChatStream(response([invalid]), () => {}, true)).rejects.toThrow();
+});
+
 it("falha se a conexão cair mesmo após receber uma resposta parcial", async () => {
   let read = 0;
   const res = new Response(new ReadableStream({

@@ -3,7 +3,7 @@ EchoMind Web - Backend Principal
 FastAPI + LangChain + Groq + pgvector
 """
 
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import date
 from typing import Literal
 
@@ -22,12 +22,15 @@ from fastapi import (
     UploadFile,
 )
 from .chat_streaming import ChatStreamingResponse as StreamingResponse
+from starlette.concurrency import run_in_threadpool
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile as StarletteUploadFile
 import asyncio
 import logging
 import json
 import os
+import time
 from pathlib import Path
 
 from .database import get_db
@@ -35,7 +38,7 @@ from .campus_map_routes import router_campuses, router_public_geo
 from .cors_config import configure_cors
 from .middleware import TimingMiddleware, RequestLogMiddleware, latency_store
 from .schemas import (
-    ChatRequest, PublicChatRequest, PublicUnansweredRequest,
+    ChatRequest, ChatTurn, PublicChatRequest, PublicFeedbackRequest, PublicUnansweredRequest,
     FaqCreate, FaqUpdate, FaqResponse, PublicFaqResponse,
     EventCreate, EventUpdate, EventResponse, PublicEventResponse,
     EventCourseCreate, EventCourseResponse,
@@ -49,7 +52,7 @@ from . import crud
 from .auth import CurrentUser, get_current_user
 from .privacy_retention import retention_worker
 from .chat_sanitization import sanitize_public_question
-from .unanswered_handoff import InvalidHandoff, new_handoff, submit_unanswered
+from .unanswered_handoff import InvalidHandoff, new_handoff, submit_feedback, submit_unanswered
 from .document_ingestion import (
     DocumentTooLargeError,
     DocumentValidationError,
@@ -92,6 +95,7 @@ from .structured_logging import (
     emit_event,
     new_correlation_id,
     safe_error_code,
+    suppress_metric_persistence,
 )
 from .rag_metrics import (
     enqueue_metric_event,
@@ -265,22 +269,52 @@ async def _stream_chat_for_tenant(
     db: Session,
     public_handoff: bool = False,
     event_stream: bool = False,
+    record_usage: bool = True,
+    history: list[ChatTurn] | None = None,
 ):
+    """Responde uma pergunta em streaming.
+
+    ``record_usage=False`` é o modo de teste do administrador: a resposta usa o
+    mesmo RAG, mas nada alimenta o dashboard (histórico de interações,
+    contagem de FAQs, triagem de não respondidas, métricas RAG e latência).
+    """
     question = message.strip()
     correlation_id = new_correlation_id()
+    started = time.perf_counter()
     if not question:
         raise HTTPException(status_code=400, detail="Mensagem vazia.")
 
-    cached = crud.find_cached_faq_answer(question, tenant_id=tenant_id)
+    def usage_scope():
+        return nullcontext() if record_usage else suppress_metric_persistence()
+
+    def record_latency(*, is_error: bool) -> None:
+        if record_usage:
+            latency_store.record(
+                tenant_id, (time.perf_counter() - started) * 1000, is_error=is_error,
+            )
+
+    cached = await run_in_threadpool(crud.find_cached_faq_answer, question, tenant_id=tenant_id)
     if cached:
         faq_id, cached_answer = cached
-        crud.increment_faq_consult(db, faq_id, tenant_id=tenant_id)
+        if record_usage:
+            await run_in_threadpool(crud.increment_faq_consult, db, faq_id, tenant_id=tenant_id)
 
         async def cached_stream_generator():
-            with bind_log_context(tenant_id, correlation_id=correlation_id) as log_context:
-                for char in cached_answer:
-                    yield _chat_event("token", {"text": char}) if event_stream else char
-                crud.save_interaction(db, question=question, answer=cached_answer, tenant_id=tenant_id)
+            feedback_token = None
+            with usage_scope(), bind_log_context(tenant_id, correlation_id=correlation_id) as log_context:
+                for piece in _answer_pieces(cached_answer):
+                    yield _chat_event("token", {"text": piece}) if event_stream else piece
+                if record_usage:
+                    token_hash = None
+                    if public_handoff and event_stream:
+                        feedback_token, token_hash = new_handoff()
+                    saved = await run_in_threadpool(
+                        crud.save_interaction, db, question=question, answer=cached_answer,
+                        tenant_id=tenant_id, unanswered_token_hash=token_hash,
+                    )
+                    if saved is None:
+                        feedback_token = None
+                record_latency(is_error=False)
                 emit_event(
                     event="rag.chat",
                     status="success",
@@ -290,7 +324,7 @@ async def _stream_chat_for_tenant(
                     source_types={"faq": 1},
                 )
                 if event_stream:
-                    yield _chat_event("done", {"unanswered_token": None})
+                    yield _chat_event("done", _done_payload(None, feedback_token))
 
         return StreamingResponse(cached_stream_generator(), media_type="text/event-stream" if event_stream else "text/plain")
 
@@ -298,9 +332,10 @@ async def _stream_chat_for_tenant(
     # Erros de configuração (GROQ_API_KEY ausente, etc.) geram HTTP 503
     # limpo que o frontend trata corretamente via onError.
     try:
-        rag = get_rag_engine(db, tenant_id=tenant_id)
+        rag = await run_in_threadpool(get_rag_engine, db, tenant_id=tenant_id)
     except Exception as exc:
-        with bind_log_context(tenant_id, correlation_id=correlation_id) as log_context:
+        record_latency(is_error=True)
+        with usage_scope(), bind_log_context(tenant_id, correlation_id=correlation_id) as log_context:
             emit_event(
                 event="rag.chat",
                 status="error",
@@ -317,9 +352,11 @@ async def _stream_chat_for_tenant(
         full_response = ""
         completed = False
         handoff_token = None
-        with bind_log_context(tenant_id, correlation_id=correlation_id) as log_context:
+        feedback_token = None
+        with usage_scope(), bind_log_context(tenant_id, correlation_id=correlation_id) as log_context:
             try:
-                async for token in rag.astream_chat(question):
+                stream = rag.astream_chat(question, history=history) if history else rag.astream_chat(question)
+                async for token in stream:
                     if not token:
                         continue
                     full_response += token
@@ -329,20 +366,30 @@ async def _stream_chat_for_tenant(
                 # O RAG registra somente o código técnico seguro com a mesma correlação.
                 pass
             finally:
-                token_hash = None
-                if public_handoff and event_stream and completed and not rag.last_had_docs:
-                    handoff_token, token_hash = new_handoff()
-                saved = crud.save_interaction(
-                    db, question=question, answer=full_response, tenant_id=tenant_id,
-                    unanswered_token_hash=token_hash,
-                    answered=(rag.last_had_docs if completed else False) if public_handoff else None,
-                )
-                if saved is None:
-                    handoff_token = None
+                record_latency(is_error=not completed)
+                if record_usage:
+                    token_hash = None
+                    if public_handoff and event_stream and completed:
+                        # Um único token opaco comprova esta resposta: serve para a
+                        # avaliação do visitante e, se não respondida, para o
+                        # encaminhamento. Só o hash fica no banco.
+                        feedback_token, token_hash = new_handoff()
+                        if not rag.last_had_docs:
+                            handoff_token = feedback_token
+                    # Chamada direta: este bloco roda também no cancelamento por
+                    # desconexão, quando um await seria interrompido sem salvar.
+                    saved = crud.save_interaction(
+                        db, question=question, answer=full_response, tenant_id=tenant_id,
+                        unanswered_token_hash=token_hash,
+                        answered=(rag.last_had_docs if completed else False) if public_handoff else None,
+                    )
+                    if saved is None:
+                        handoff_token = None
+                        feedback_token = None
 
                 # Detection remains independent of the public visitor's choice.
-                # Only legacy authenticated chat registers automatically, using
-                # its own session before the streaming request finishes.
+                # A pergunta só entra na triagem quando o visitante confirma o
+                # encaminhamento; o teste do administrador nunca é registrado.
                 if completed and not rag.last_had_docs:
                     emit_event(
                         event="rag.unanswered",
@@ -350,22 +397,11 @@ async def _stream_chat_for_tenant(
                         stage="detected",
                         context=log_context,
                     )
-                    if not public_handoff:
-                        try:
-                            loop = asyncio.get_event_loop()
-                            await loop.run_in_executor(
-                                None, _register_unanswered_standalone, question, tenant_id
-                            )
-                        except Exception as exc:
-                            emit_event(
-                                event="rag.unanswered", status="error", stage="scheduling",
-                                context=log_context, error_code=safe_error_code(exc),
-                            )
             if event_stream:
                 if not completed:
                     yield _chat_event("error", {"message": "Não foi possível concluir a resposta. Tente novamente."})
                 else:
-                    yield _chat_event("done", {"unanswered_token": handoff_token})
+                    yield _chat_event("done", _done_payload(handoff_token, feedback_token))
 
     return StreamingResponse(stream_generator(), media_type="text/event-stream" if event_stream else "text/plain")
 
@@ -374,10 +410,26 @@ def _chat_event(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+def _done_payload(unanswered_token: str | None, feedback_token: str | None) -> dict:
+    payload: dict = {"unanswered_token": unanswered_token}
+    if feedback_token is not None:
+        payload["feedback_token"] = feedback_token
+    return payload
+
+
+CACHED_ANSWER_PIECE_SIZE = 32
+
+
+def _answer_pieces(answer: str):
+    """Envia respostas prontas em blocos, e não um evento SSE por caractere."""
+    for start in range(0, len(answer), CACHED_ANSWER_PIECE_SIZE):
+        yield answer[start:start + CACHED_ANSWER_PIECE_SIZE]
+
+
 @router_chat.post(
     "",
     summary="Chat legado com streaming da IA via RAG",
-    dependencies=[Depends(enforce_chat_rate_limit)],
+    dependencies=[Depends(enforce_admin_chat_rate_limit)],
     deprecated=True,
 )
 async def chat(
@@ -389,10 +441,13 @@ async def chat(
     if not tenant_id:
         raise HTTPException(status_code=400, detail="tenant_id obrigatorio.")
     _require_own_tenant(tenant_id, current_user)
+    # Rota usada somente pela tela "Testar agente" do painel administrativo.
     return await _stream_chat_for_tenant(
         message=request.message,
         tenant_id=tenant_id,
         db=db,
+        record_usage=False,
+        history=request.history,
     )
 
 
@@ -490,6 +545,32 @@ def confirm_public_unanswered(
     return Response(status_code=204)
 
 
+@router_public.post(
+    "/{public_slug}/feedback", status_code=204,
+    summary="Registra a avaliação do visitante sobre uma resposta do chat público",
+    dependencies=[Depends(enforce_public_feedback_rate_limit)],
+)
+def submit_public_feedback(
+    public_slug: str, request: PublicFeedbackRequest, db: Session = Depends(get_db),
+):
+    config = _public_config_or_404(db, public_slug)
+    tenant_id = config.tenant_id
+    try:
+        submit_feedback(db, tenant_id=tenant_id, token=request.token, helpful=request.helpful)
+        db.commit()
+    except InvalidHandoff:
+        db.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail="Esta avaliação não está disponível. Faça a pergunta novamente.",
+        ) from None
+    except Exception as exc:
+        db.rollback()
+        emit_event(event="chat.feedback", status="error", stage="submit", tenant_id=tenant_id, error_code=safe_error_code(exc))
+        raise HTTPException(status_code=503, detail="Não foi possível registrar a avaliação. Tente novamente.") from None
+    return Response(status_code=204)
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 #  FAQs  /faqs
 # ══════════════════════════════════════════════════════════════════════════════
@@ -522,8 +603,42 @@ def create_faq(
     current_user: CurrentUser = Depends(get_current_user),
 ):
     faq = crud.create_faq(db, payload, tenant_id=current_user.id)
-    rag.index_faq(faq)
+    _index_new_faq_or_undo(db, rag, faq, tenant_id=current_user.id)
     return faq
+
+
+def _faq_index_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail="Não foi possível indexar a FAQ no assistente. Tente novamente.",
+    )
+
+
+def _index_new_faq_or_undo(
+    db: Session, rag, faq, *, tenant_id: str, unanswered_id: str | None = None,
+) -> None:
+    """Uma FAQ nova só permanece salva se também entrou no índice vetorial.
+
+    Sem isso, o administrador recebia erro, tentava de novo e duplicava a FAQ.
+    """
+    try:
+        rag.index_faq(faq)
+    except Exception as exc:
+        emit_event(
+            event="rag.index", status="error", stage="faq-create",
+            tenant_id=tenant_id, error_code=safe_error_code(exc),
+        )
+        try:
+            crud.undo_faq_creation(
+                db, faq.id, tenant_id=tenant_id, unanswered_id=unanswered_id,
+            )
+        except Exception as undo_exc:
+            db.rollback()
+            emit_event(
+                event="rag.index", status="error", stage="faq-create-undo",
+                tenant_id=tenant_id, error_code=safe_error_code(undo_exc),
+            )
+        raise _faq_index_unavailable() from exc
 
 
 @router_faqs.put("/{faq_id}", response_model=FaqResponse)
@@ -537,7 +652,19 @@ def update_faq(
     faq = crud.update_faq(db, faq_id, payload, tenant_id=current_user.id)
     if not faq:
         raise HTTPException(status_code=404, detail="FAQ não encontrada.")
-    rag.reindex_faq(faq)
+    try:
+        rag.reindex_faq(faq)
+    except Exception as exc:
+        # O banco já tem o texto novo e a busca usa sempre o texto do banco;
+        # salvar de novo é idempotente e refaz o vetor.
+        emit_event(
+            event="rag.index", status="error", stage="faq-update",
+            tenant_id=current_user.id, error_code=safe_error_code(exc),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="FAQ salva, mas a indexação no assistente falhou. Salve novamente.",
+        ) from exc
     return faq
 
 
@@ -563,9 +690,23 @@ def delete_faq(
     rag = Depends(get_rag),
     current_user: CurrentUser = Depends(get_current_user),
 ):
+    if crud.get_faq(db, faq_id, tenant_id=current_user.id) is None:
+        raise HTTPException(status_code=404, detail="FAQ não encontrada.")
+    # O vetor sai primeiro: se falhar, nada muda e a exclusão pode ser repetida.
+    # Antes, a FAQ saía do banco e o vetor órfão continuava respondendo no chat.
+    try:
+        rag.delete_document(faq_id, source="faq")
+    except Exception as exc:
+        emit_event(
+            event="rag.index", status="error", stage="faq-delete",
+            tenant_id=current_user.id, error_code=safe_error_code(exc),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível remover a FAQ do assistente. Tente novamente.",
+        ) from exc
     if not crud.delete_faq(db, faq_id, tenant_id=current_user.id):
         raise HTTPException(status_code=404, detail="FAQ não encontrada.")
-    rag.delete_document(faq_id, source="faq")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -669,9 +810,11 @@ def update_config(
 ):
     ensure_onboarding(db, current_user)
     try:
-        return crud.upsert_config(db, payload, tenant_id=current_user.id)
+        config = crud.upsert_config(db, payload, tenant_id=current_user.id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    invalidate_tenant_config(current_user.id)
+    return config
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -746,7 +889,9 @@ def convert_to_faq(
     )
     if not faq:
         raise HTTPException(status_code=404, detail="Pergunta não encontrada.")
-    rag.index_faq(faq)
+    _index_new_faq_or_undo(
+        db, rag, faq, tenant_id=current_user.id, unanswered_id=question_id,
+    )
     return faq
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -758,10 +903,7 @@ def get_dashboard(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    stats = crud.get_dashboard_stats(db, tenant_id=current_user.id)
-    real_avg = latency_store.summary()["avg_response_time"]
-    stats["avg_response_time"] = real_avg
-    return stats
+    return crud.get_dashboard_stats(db, tenant_id=current_user.id)
 
 
 @router_dashboard.get("/rag-metrics", response_model=RagMetricsResponse)
@@ -829,95 +971,101 @@ async def upload_document(
             detail="Envie exatamente um arquivo por requisição.",
         )
 
-    try:
-        content = read_limited_bytes(
-            file.file,
-            max_size_bytes=get_max_document_size_bytes(),
-        )
-        validated = validate_document_for_tenant(
-            db,
-            tenant_id=current_user.id,
-            filename=file.filename or "",
-            mime_type=file.content_type,
-            content=content,
-        )
-        with storage.admission():
-            document = create_document(
+    def persist_upload():
+        # Leitura, hash, consultas e fsync são bloqueantes: rodam no threadpool
+        # para não congelar o streaming dos chats no único worker.
+        try:
+            content = read_limited_bytes(
+                file.file,
+                max_size_bytes=get_max_document_size_bytes(),
+            )
+            validated = validate_document_for_tenant(
                 db,
                 tenant_id=current_user.id,
-                data=DocumentCreateData(
-                    filename=validated.filename,
-                    mime_type=validated.mime_type,
-                    size_bytes=validated.size_bytes,
-                    sha256=validated.sha256,
-                    document_type=_optional_form_text(document_type),
-                    document_number=_optional_form_text(document_number),
-                    department=_optional_form_text(department),
-                    published_at=_optional_form_date(published_at, field_name="published_at"),
-                    valid_until=_optional_form_date(valid_until, field_name="valid_until"),
-                ),
+                filename=file.filename or "",
+                mime_type=file.content_type,
+                content=content,
             )
-            # Durable file and job marker precede the relational commit and HTTP 202.
-            # Preserve originals on ambiguous DB commit errors; never discard data
-            # that a reconnecting recovery worker might still need.
-            job_path = storage.save(
-                tenant_id=current_user.id, document_id=document.id,
-                content=content, digest=validated.sha256,
+            with storage.admission():
+                document = create_document(
+                    db,
+                    tenant_id=current_user.id,
+                    data=DocumentCreateData(
+                        filename=validated.filename,
+                        mime_type=validated.mime_type,
+                        size_bytes=validated.size_bytes,
+                        sha256=validated.sha256,
+                        document_type=_optional_form_text(document_type),
+                        document_number=_optional_form_text(document_number),
+                        department=_optional_form_text(department),
+                        published_at=_optional_form_date(published_at, field_name="published_at"),
+                        valid_until=_optional_form_date(valid_until, field_name="valid_until"),
+                    ),
+                )
+                # Durable file and job marker precede the relational commit and HTTP 202.
+                # Preserve originals on ambiguous DB commit errors; never discard data
+                # that a reconnecting recovery worker might still need.
+                job_path = storage.save(
+                    tenant_id=current_user.id, document_id=document.id,
+                    content=content, digest=validated.sha256,
+                )
+                db.commit()
+                db.refresh(document)
+        except DocumentMaintenanceError as exc:
+            db.rollback()
+            raise HTTPException(status_code=503, detail="Documentos em manutenção. Tente novamente mais tarde.", headers={"Retry-After": "30"}) from exc
+        except (DocumentStorageError, OSError) as exc:
+            db.rollback()
+            emit_event(event="rag.ingestion-api", status="error", stage="original-storage", tenant_id=current_user.id, error_code=safe_error_code(exc))
+            raise HTTPException(status_code=503, detail="Não foi possível armazenar o arquivo original.") from exc
+        except HTTPException:
+            db.rollback()
+            raise
+        except DocumentTooLargeError as exc:
+            db.rollback()
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        except (UnsupportedDocumentTypeError, InvalidDocumentMimeTypeError) as exc:
+            db.rollback()
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
+        except (EmptyDocumentError, InvalidDocumentFilenameError) as exc:
+            db.rollback()
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except DuplicateDocumentError as exc:
+            db.rollback()
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except InvalidDocumentConfigurationError as exc:
+            db.rollback()
+            emit_event(
+                event="rag.ingestion-api",
+                status="error",
+                stage="configuration",
+                tenant_id=current_user.id,
+                error_code=safe_error_code(exc),
             )
-            db.commit()
-            db.refresh(document)
-    except DocumentMaintenanceError as exc:
-        db.rollback()
-        raise HTTPException(status_code=503, detail="Documentos em manutenção. Tente novamente mais tarde.", headers={"Retry-After": "30"}) from exc
-    except (DocumentStorageError, OSError) as exc:
-        db.rollback()
-        emit_event(event="rag.ingestion-api", status="error", stage="original-storage", tenant_id=current_user.id, error_code=safe_error_code(exc))
-        raise HTTPException(status_code=503, detail="Não foi possível armazenar o arquivo original.") from exc
-    except HTTPException:
-        db.rollback()
-        raise
-    except DocumentTooLargeError as exc:
-        db.rollback()
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
-    except (UnsupportedDocumentTypeError, InvalidDocumentMimeTypeError) as exc:
-        db.rollback()
-        raise HTTPException(status_code=415, detail=str(exc)) from exc
-    except (EmptyDocumentError, InvalidDocumentFilenameError) as exc:
-        db.rollback()
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except DuplicateDocumentError as exc:
-        db.rollback()
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except InvalidDocumentConfigurationError as exc:
-        db.rollback()
-        emit_event(
-            event="rag.ingestion-api",
-            status="error",
-            stage="configuration",
-            tenant_id=current_user.id,
-            error_code=safe_error_code(exc),
-        )
-        raise HTTPException(
-            status_code=500,
-            detail="Configuração inválida do limite de upload.",
-        ) from exc
-    except DocumentValidationError as exc:
-        db.rollback()
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        db.rollback()
-        emit_event(
-            event="rag.ingestion-api",
-            status="error",
-            stage="persistence",
-            tenant_id=current_user.id,
-            error_code=safe_error_code(exc),
-        )
-        raise HTTPException(
-            status_code=500,
-            detail="Não foi possível criar o documento.",
-        ) from exc
+            raise HTTPException(
+                status_code=500,
+                detail="Configuração inválida do limite de upload.",
+            ) from exc
+        except DocumentValidationError as exc:
+            db.rollback()
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            db.rollback()
+            emit_event(
+                event="rag.ingestion-api",
+                status="error",
+                stage="persistence",
+                tenant_id=current_user.id,
+                error_code=safe_error_code(exc),
+            )
+            raise HTTPException(
+                status_code=500,
+                detail="Não foi possível criar o documento.",
+            ) from exc
 
+        return document, job_path
+
+    document, job_path = await run_in_threadpool(persist_upload)
     background_tasks.add_task(process_stored_document, job_path)
     return document
 
@@ -1165,23 +1313,21 @@ def _delete_stored_document(document_id, db, rag, current_user, storage):
 
 @router_feedback.post(
     "", response_model=FeedbackResponse, status_code=201,
-    dependencies=[Depends(enforce_chat_rate_limit)],
+    dependencies=[Depends(enforce_public_feedback_rate_limit)],
+    deprecated=True,
 )
 def save_response_feedback(
     payload: FeedbackRequest,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    """Registra avaliação simples do usuário sobre a resposta do chatbot."""
+    """Rota legada do painel: avaliações do teste do administrador não são gravadas.
+
+    O dashboard mede só o atendimento real; visitantes avaliam pelo portal em
+    ``POST /public/{public_slug}/feedback``.
+    """
     _require_own_tenant(payload.tenant_id, current_user)
-    crud.save_feedback(
-        db,
-        question=payload.question.strip(),
-        answer=payload.answer.strip(),
-        helpful=payload.helpful,
-        tenant_id=current_user.id,
-    )
-    return FeedbackResponse(saved=True, helpful=payload.helpful)
+    return FeedbackResponse(saved=False, helpful=payload.helpful)
 
 # ─── Health Check ─────────────────────────────────────────────────────────────
 

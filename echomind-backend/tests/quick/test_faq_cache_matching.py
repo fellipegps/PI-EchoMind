@@ -122,9 +122,8 @@ def test_ambiguous_normalized_matches_fall_back_instead_of_choosing_an_answer(
 
 
 def test_faq_mutations_invalidate_cached_rows(db, monkeypatch: pytest.MonkeyPatch):
-    cached_answers = Mock()
-    cached_answers.cache_clear = Mock()
-    monkeypatch.setattr(crud, "get_cached_faq_answers", cached_answers)
+    invalidate = Mock()
+    monkeypatch.setattr(crud, "invalidate_faq_cache", invalidate)
 
     faq = crud.create_faq(
         db,
@@ -137,10 +136,55 @@ def test_faq_mutations_invalidate_cached_rows(db, monkeypatch: pytest.MonkeyPatc
         FaqUpdate(question="Como alterar a senha?", answer="Resposta atualizada."),
         tenant_id="tenant-cache",
     )
+    # Contar uma consulta não muda a resposta: não invalida o cache.
     crud.increment_faq_consult(db, faq.id, tenant_id="tenant-cache")
     assert crud.delete_faq(db, faq.id, tenant_id="tenant-cache") is True
 
-    assert cached_answers.cache_clear.call_count == 4
+    assert [call.args for call in invalidate.call_args_list] == [("tenant-cache",)] * 3
+
+
+def test_faq_cache_is_isolated_per_tenant(monkeypatch: pytest.MonkeyPatch):
+    loads = []
+
+    class FakeQuery:
+        def __init__(self, tenant):
+            self.tenant = tenant
+
+        def filter(self, *_args):
+            return self
+
+        def order_by(self, *_args):
+            return self
+
+        def limit(self, _count):
+            return self
+
+        def all(self):
+            loads.append(self.tenant)
+            return []
+
+    class FakeSession:
+        tenant = None
+
+        def query(self, _model):
+            return FakeQuery(self.tenant)
+
+        def close(self):
+            pass
+
+    session = FakeSession()
+    monkeypatch.setattr("app.database.SessionLocal", lambda: session)
+    crud.invalidate_faq_cache()
+    for tenant in ("tenant-a", "tenant-b"):
+        session.tenant = tenant
+        crud.get_cached_faq_answers(tenant)
+    crud.invalidate_faq_cache("tenant-a")
+    session.tenant = "tenant-b"
+    crud.get_cached_faq_answers("tenant-b")
+    session.tenant = "tenant-a"
+    crud.get_cached_faq_answers("tenant-a")
+    assert loads == ["tenant-a", "tenant-b", "tenant-a"]
+    crud.invalidate_faq_cache()
 
 
 def test_cache_miss_preserves_current_rag_fallback(

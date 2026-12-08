@@ -82,7 +82,7 @@ export default function SettingsPage() {
       setForm(current => ({ ...current,
         privacy_controller: updated.privacy_controller, privacy_email: updated.privacy_email,
         privacy_purpose: updated.privacy_purpose, privacy_legal_basis: updated.privacy_legal_basis,
-        chat_retention_days: updated.chat_retention_days, chat_retention_enabled: updated.chat_retention_enabled,
+        chat_retention_days: updated.chat_retention_days,
         privacy_ready: updated.privacy_ready,
       }));
       toast.success("Informações de privacidade atualizadas.");

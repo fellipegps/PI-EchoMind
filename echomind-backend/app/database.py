@@ -358,13 +358,10 @@ class Config(Base):
     __tablename__ = "config"
     __table_args__ = (
         UniqueConstraint("public_slug", name="uq_config_public_slug"),
+        Index("uq_config_tenant_id", "tenant_id", unique=True),
         CheckConstraint(
             "length(public_slug) BETWEEN 3 AND 100",
             name="ck_config_public_slug_length",
-        ),
-        CheckConstraint(
-            "chat_retention_days IS NULL OR chat_retention_days BETWEEN 1 AND 3650",
-            name="ck_config_chat_retention_days",
         ),
     )
 
@@ -383,9 +380,9 @@ class Config(Base):
     privacy_email = Column(String(320), nullable=True)
     privacy_purpose = Column(String(1000), nullable=True)
     privacy_legal_basis = Column(String(1000), nullable=True)
-    # Retained for compatibility with earlier releases. The server owns the live policy.
-    chat_retention_days = Column(Integer, nullable=True)
-    chat_retention_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
+    # As colunas chat_retention_days e chat_retention_enabled (0024) continuam no
+    # banco para permitir rollback, mas não são mais lidas: o prazo vem de
+    # CHAT_HISTORY_RETENTION_DAYS. Remover numa migração futura, revisada no rollout.
     updated_at      = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     @property

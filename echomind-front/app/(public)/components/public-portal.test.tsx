@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 const apiMocks = vi.hoisted(() => ({
   streamPublicChat: vi.fn(),
   submitPublicUnanswered: vi.fn(),
+  submitPublicFeedback: vi.fn(),
   listFaqs: vi.fn(),
   listEvents: vi.fn(),
   getInstitution: vi.fn(),
@@ -14,6 +15,7 @@ const apiMocks = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({
   streamPublicChat: apiMocks.streamPublicChat,
   submitPublicUnanswered: apiMocks.submitPublicUnanswered,
+  submitPublicFeedback: apiMocks.submitPublicFeedback,
   publicPortalApi: {
     listFaqs: apiMocks.listFaqs,
     listEvents: apiMocks.listEvents,
@@ -92,6 +94,8 @@ describe("PublicPortal", () => {
     apiMocks.streamPublicChat.mockReset();
     apiMocks.submitPublicUnanswered.mockReset();
     apiMocks.submitPublicUnanswered.mockResolvedValue(undefined);
+    apiMocks.submitPublicFeedback.mockReset();
+    apiMocks.submitPublicFeedback.mockResolvedValue(undefined);
     apiMocks.listFaqs.mockReset();
     apiMocks.listEvents.mockReset();
     apiMocks.getInstitution.mockReset();
@@ -154,6 +158,27 @@ describe("PublicPortal", () => {
     await act(async () => finish());
     expect(await screen.findByText("Pergunta encaminhada para análise da equipe.")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Encaminhamento da pergunta" })).not.toBeInTheDocument();
+  });
+
+  it("permite avaliar uma resposta uma única vez e tentar de novo após falha", async () => {
+    apiMocks.submitPublicFeedback.mockRejectedValueOnce(new Error("Falha sintética"));
+    apiMocks.streamPublicChat.mockImplementation(async (_question, _slug, token, done) => {
+      token("A matrícula vai até 10 de fevereiro."); done({ unanswered_token: null, feedback_token: "b".repeat(43) });
+    });
+    const user = userEvent.setup();
+    render(<PublicPortal publicSlug="unievangelica-anapolis" />);
+    await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
+    await user.type(screen.getByLabelText("Digite sua pergunta"), "Qual é o prazo?");
+    await user.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+    const group = await screen.findByRole("group", { name: "Avaliação da resposta" });
+    expect(screen.queryByRole("group", { name: "Encaminhamento da pergunta" })).not.toBeInTheDocument();
+    await user.click(within(group).getByRole("button", { name: "Sim, a resposta ajudou" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível registrar a avaliação.");
+    await user.click(screen.getByRole("button", { name: "Sim, a resposta ajudou" }));
+    expect(await screen.findByText("Obrigado pela avaliação.")).toBeInTheDocument();
+    expect(apiMocks.submitPublicFeedback).toHaveBeenCalledTimes(2);
+    expect(apiMocks.submitPublicFeedback).toHaveBeenLastCalledWith("unievangelica-anapolis", "b".repeat(43), true);
+    expect(screen.queryByRole("group", { name: "Avaliação da resposta" })).not.toBeInTheDocument();
   });
 
   it("Agora não fecha a opção sem encaminhar a pergunta", async () => {

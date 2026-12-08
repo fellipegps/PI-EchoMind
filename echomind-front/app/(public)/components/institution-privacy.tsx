@@ -38,7 +38,7 @@ export function InstitutionPrivacy({ publicSlug }: { publicSlug: string }) {
           <p>Não envie CPF, senhas, dados de saúde ou informações de terceiros. As respostas da IA podem conter erros; confirme informações importantes com a instituição.</p>
         </section>
         <section className="space-y-2"><h2 className="text-xl font-semibold">Retenção</h2>
-          {institution.chat_retention_days ? <p>Prazo de retenção do histórico: {institution.chat_retention_days} dias. {institution.chat_retention_enabled ? "A limpeza automática roda a cada hora enquanto a API está ativa. Registros podem permanecer até a próxima execução após o prazo." : "A limpeza automática está desativada. Solicite esclarecimentos à instituição."}</p> : <p>O prazo de retenção do histórico está indisponível.</p>}
+          {institution.chat_retention_days ? <p>Prazo de retenção do histórico: {institution.chat_retention_days} dias, definido pela operação do EchoMind. A limpeza automática roda a cada hora enquanto a API está ativa. Registros podem permanecer até a próxima execução após o prazo.</p> : <p>O prazo de retenção do histórico está indisponível.</p>}
           <p>A limpeza abrange conversas e a fila de perguntas não respondidas. Documentos, FAQs publicadas, contas, cópias de segurança e dados dos fornecedores seguem procedimentos próprios, que a instituição deve informar. As exceções legais de conservação são avaliadas no atendimento ao pedido.</p>
         </section>
         <section className="space-y-2"><h2 className="text-xl font-semibold">Mapas e armazenamento no navegador</h2>
