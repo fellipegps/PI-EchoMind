@@ -15,6 +15,7 @@ import { configApi } from "@/lib/api";
 import type { Config } from "@/lib/api";
 import { PublicPortalCard } from "./public-portal-card";
 import { PrivacySettingsCard } from "./privacy-settings-card";
+import { ChangePasswordCard } from "./change-password-card";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -198,8 +199,9 @@ export default function SettingsPage() {
           </CardFooter>
         </Card>
 
-        <PrivacySettingsCard value={form} onChange={update => setForm(current => ({ ...current, ...update }))} onSave={() => void handleSavePrivacy()} saving={privacySaving || saving} />
+        <PrivacySettingsCard value={form} companyName={form.company_name} onChange={update => setForm(current => ({ ...current, ...update }))} onSave={() => void handleSavePrivacy()} saving={privacySaving || saving} />
         <PublicPortalCard publicSlug={form.public_slug ?? ""} />
+        <ChangePasswordCard />
       </div>
     </PageContainer>
   );

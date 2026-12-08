@@ -6,6 +6,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Button } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
 import { authApi } from "@/lib/api";
 import { SessionExpiredError } from "@/lib/authenticated-fetch";
 import { supabase } from "@/lib/supabase";
@@ -62,7 +63,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     };
   }, [attempt, router]);
 
-  if (authStatus === "checking") return null;
+  if (authStatus === "checking") {
+    return (
+      <main className="grid min-h-svh place-items-center p-6">
+        <p role="status" className="flex items-center gap-2 text-sm leading-5 text-muted-foreground">
+          <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+          Carregando o painel…
+        </p>
+      </main>
+    );
+  }
 
   if (authStatus === "error") {
     return (

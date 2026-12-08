@@ -5,6 +5,7 @@
  */
 
 import { supabase } from "./supabase";
+import { translateAuthError } from "./auth-errors";
 import { fetchWithSession } from "./authenticated-fetch";
 import { readChatStream, type PublicChatCompletion } from "./chat-stream";
 export type { PublicChatCompletion } from "./chat-stream";
@@ -297,7 +298,7 @@ export const authApi = {
   login: async (email: string, password: string): Promise<TokenResponse> => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      throw new Error(error.message);
+      throw new Error(translateAuthError(error.message));
     }
 
     const accessToken = data.session?.access_token;
@@ -328,7 +329,7 @@ export const authApi = {
       },
     });
     if (error) {
-      throw new Error(error.message);
+      throw new Error(translateAuthError(error.message));
     }
 
     return { email: data.user?.email, requiresEmailConfirmation: !data.session };
@@ -339,7 +340,15 @@ export const authApi = {
       typeof window !== "undefined" ? `${window.location.origin}/redefinir-senha` : undefined;
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
     if (error) {
-      throw new Error(error.message);
+      throw new Error(translateAuthError(error.message));
+    }
+  },
+
+  /** Troca a senha da sessão atual (link de recuperação ou usuário logado). */
+  updatePassword: async (password: string) => {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      throw new Error(translateAuthError(error.message));
     }
   },
 
