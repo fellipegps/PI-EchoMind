@@ -73,6 +73,9 @@ jobs:
       - name: Enforce documentary module coverage
         run: python scripts/check_document_coverage.py coverage.xml
 
+      - name: Run deployment operations tests (backup, restore and capacity)
+        run: python -m unittest discover -s ../deploy/tests -p "test_*.py" -v
+
       - name: Upload backend coverage
         if: always()
         uses: actions/upload-artifact@v7
