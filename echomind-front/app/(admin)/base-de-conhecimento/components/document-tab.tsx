@@ -130,6 +130,7 @@ export function DocumentTab() {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [metadata, setMetadata] = useState<DocumentUploadMetadata>(EMPTY_METADATA);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -336,6 +337,35 @@ export function DocumentTab() {
     }
   };
 
+  const downloadDocument = async (document: KnowledgeDocument) => {
+    if (downloadingId !== null) return;
+
+    setDownloadingId(document.id);
+    setErrorMessage(null);
+
+    try {
+      const blob = await documentApi.downloadOriginal(document.id);
+      const url = URL.createObjectURL(blob);
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = document.filename;
+      link.rel = "noopener";
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (error) {
+      if (mountedRef.current) {
+        const detail = error instanceof Error && error.message.includes("original indisponível")
+          ? error.message
+          : "Não foi possível baixar o documento.";
+        setErrorMessage(detail);
+      }
+    } finally {
+      if (mountedRef.current) setDownloadingId(null);
+    }
+  };
+
   const updateMetadata = (field: keyof DocumentUploadMetadata, value: string) => {
     setMetadata((current) => ({ ...current, [field]: value }));
   };
@@ -512,7 +542,20 @@ export function DocumentTab() {
                       <div className="flex min-w-0 items-start gap-3">
                         <FileText aria-hidden="true" className={cn("mt-0.5 size-5 shrink-0 text-primary", document.status === "error" && "text-destructive")} />
                         <div className="min-w-0 space-y-1">
-                          <span className="block [overflow-wrap:anywhere]">{document.filename}</span>
+                          <button
+                            type="button"
+                            onClick={() => void downloadDocument(document)}
+                            disabled={downloadingId !== null}
+                            aria-busy={downloadingId === document.id}
+                            title={`Baixar ${document.filename}`}
+                            aria-label={`Baixar ${document.filename}`}
+                            className="block cursor-pointer text-left [overflow-wrap:anywhere] underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none disabled:cursor-wait"
+                          >
+                            {document.filename}
+                            {downloadingId === document.id && (
+                              <Loader2 className="ml-2 inline size-3.5 animate-spin align-middle motion-reduce:animate-none" aria-hidden="true" />
+                            )}
+                          </button>
                           {document.status === "error" && <span className="block text-xs font-normal text-destructive">Falha no processamento</span>}
                         </div>
                       </div>

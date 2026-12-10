@@ -439,3 +439,78 @@ def test_deletion_failure_preserves_original_and_retry_removes_it(durable_delete
     monkeypatch.setattr(main, "delete_document_record", original_delete)
     assert client.delete(f"/documents/{identifier}").status_code == 204
     assert not path.with_name("original.bin").exists()
+
+
+def _store_original(db, document, content: bytes, tenant_id: str = "test-admin"):
+    from app.document_storage import DocumentStorage
+
+    document.sha256 = sha256(content).hexdigest()
+    document.size_bytes = len(content)
+    db.commit()
+    DocumentStorage().save(
+        tenant_id=tenant_id, document_id=document.id, content=content, digest=document.sha256,
+    )
+
+
+def test_download_returns_exact_original_as_attachment(client: TestClient, db) -> None:
+    content = "%PDF-1.4 conteúdo binário \x00\xff".encode("latin-1", errors="ignore") + b"\x00\x01\xfe"
+    document = _create_document(db, filename="Regulamento ção \"final\".pdf")
+    document.mime_type = "application/pdf"
+    _store_original(db, document, content)
+
+    response = client.get(f"/documents/{document.id}/download")
+
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    disposition = response.headers["content-disposition"]
+    assert disposition.startswith("attachment;")
+    assert "filename*=UTF-8''Regulamento%20%C3%A7%C3%A3o%20%22final%22.pdf" in disposition
+    assert "\n" not in disposition and "\r" not in disposition
+
+
+def test_download_cross_tenant_matches_not_found(client: TestClient, db) -> None:
+    foreign = _create_document(db, tenant_id="outro-tenant")
+    _store_original(db, foreign, b"segredo de outra instituicao", tenant_id="outro-tenant")
+
+    foreign_response = client.get(f"/documents/{foreign.id}/download")
+    missing_response = client.get("/documents/documento-inexistente/download")
+
+    assert foreign_response.status_code == 404
+    assert foreign_response.json() == missing_response.json()
+    assert b"segredo" not in foreign_response.content
+
+
+def test_download_without_stored_original_returns_not_found(client: TestClient, db) -> None:
+    document = _create_document(db, filename="antigo.txt")
+
+    response = client.get(f"/documents/{document.id}/download")
+
+    assert response.status_code == 404
+    assert "original indisponível" in response.json()["detail"]
+
+
+def test_download_rejects_tampered_original(client: TestClient, db) -> None:
+    from app.document_storage import DocumentStorage
+
+    document = _create_document(db)
+    _store_original(db, document, b"conteudo integro")
+    path = DocumentStorage().directory("test-admin", document.id) / "original.bin"
+    path.write_bytes(b"conteudo alterad")
+
+    response = client.get(f"/documents/{document.id}/download")
+
+    assert response.status_code == 503
+    assert b"alterad" not in response.content
+
+
+def test_download_requires_authentication(client: TestClient, quick_test_context, db) -> None:
+    document = _create_document(db)
+
+    response = _request_without_auth(
+        client, quick_test_context, lambda: client.get(f"/documents/{document.id}/download"),
+    )
+
+    assert response.status_code == 401
