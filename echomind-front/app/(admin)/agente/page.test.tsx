@@ -71,6 +71,18 @@ describe("Agente administrativo — contrato DS-15", () => {
     expect(mocks.success).toHaveBeenCalledWith("Conversa reiniciada");
   });
 
+  it("mostra endereços da resposta como links que abrem em nova aba", async () => {
+    const user = userEvent.setup();
+    render(<ChatbotTest />);
+    await user.type(screen.getByLabelText("Mensagem para o agente"), "Edital{Enter}");
+    const [, , token, done] = mocks.streamChat.mock.calls[0];
+    act(() => { token("Veja https://teste.local/edital.pdf."); done(); });
+    const link = screen.getByRole("link", { name: "https://teste.local/edital.pdf" });
+    expect(link).toHaveAttribute("href", "https://teste.local/edital.pdf");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("log")).toHaveTextContent("Veja https://teste.local/edital.pdf.");
+  });
+
   it("encerra loading no erro e comunica pelo toast, fora da conversa", async () => {
     const user = userEvent.setup();
     render(<ChatbotTest />);

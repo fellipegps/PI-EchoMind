@@ -3,6 +3,7 @@ import { ChevronRight, Loader2, Send, Sparkles, ThumbsDown, ThumbsUp } from "luc
 import Markdown from "react-markdown";
 
 import { Button } from "@/components/ui/button";
+import { remarkLinkifyUrls } from "@/lib/chat-links";
 import { Input } from "@/components/ui/input";
 import type { PublicEvent, PublicFaq } from "@/lib/api";
 import { EventSummary } from "./public-events";
@@ -13,7 +14,14 @@ export type ChatMessage = {
   feedback?: { token: string; status: "idle" | "sending" | "sent"; helpful?: boolean; error?: string };
 };
 
+const remarkPlugins = [remarkLinkifyUrls];
+
 const markdownComponents = {
+  a: ({ children, href }: ComponentProps<"a">) => (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  ),
   pre: ({ children }: ComponentProps<"pre">) => (
     <pre role="region" aria-label="Código da resposta" tabIndex={0}
       className="outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card">
@@ -81,7 +89,7 @@ export function PublicChat({ messages, scrollRef, input, onInput, onSubmit, onQu
               <p className="text-xs leading-4 font-medium">{message.role === "assistant" ? "EchoMind" : "Você"}</p>
               {message.role === "assistant" ? (
                 <div className="space-y-3 text-base leading-6 [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_li+li]:mt-1 [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_a]:outline-none [&_a:focus-visible]:ring-2 [&_a:focus-visible]:ring-ring [&_a:focus-visible]:ring-offset-2 [&_a:focus-visible]:ring-offset-card [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-sm [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:text-sm [&_code]:font-mono [&_code]:text-sm [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground">
-                  <Markdown components={markdownComponents} skipHtml allowedElements={["p", "strong", "em", "a", "br", "ul", "ol", "li", "code", "pre", "blockquote"]} unwrapDisallowed>{message.content}</Markdown>
+                  <Markdown components={markdownComponents} remarkPlugins={remarkPlugins} skipHtml allowedElements={["p", "strong", "em", "a", "br", "ul", "ol", "li", "code", "pre", "blockquote"]} unwrapDisallowed>{message.content}</Markdown>
                 </div>
               ) : <p className="whitespace-pre-wrap text-base leading-6">{message.content}</p>}
               {message.handoff && message.handoff.status !== "declined" ? (

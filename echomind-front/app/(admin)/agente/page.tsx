@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/page-container";
 import { streamChat } from "@/lib/api";
+import { splitTextLinks } from "@/lib/chat-links";
 import { supabase } from "@/lib/supabase";
 
 interface Message {
@@ -29,6 +30,17 @@ const userFriendlyError = (err: Error) => {
   }
   return err.message;
 };
+
+function LinkifiedText({ text }: { text: string }) {
+  return splitTextLinks(text).map((part, index) =>
+    part.type === "link" ? (
+      <a key={index} href={part.href} target="_blank" rel="noopener noreferrer"
+        className="text-primary underline underline-offset-4">
+        {part.value}
+      </a>
+    ) : part.value,
+  );
+}
 
 export default function ChatbotTest() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -182,7 +194,7 @@ export default function ChatbotTest() {
                     }`}
                 >
                   <span className="sr-only">{msg.role === "user" ? "Você: " : "Agente: "}</span>
-                  {msg.content}
+                  {msg.role === "assistant" ? <LinkifiedText text={msg.content} /> : msg.content}
                   {isStreaming && i === messages.length - 1 && (
                     <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-current align-middle motion-reduce:animate-none" />
                   )}

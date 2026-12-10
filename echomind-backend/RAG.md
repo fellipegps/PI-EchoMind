@@ -123,7 +123,8 @@ adaptadores locais determinísticos. Ele não importa o runtime de produção ne
 faz chamadas de rede, PGVector, embedding remoto ou LLM. As observações não são
 lidas das expectativas: fontes, respostas e latências são produzidas durante a
 execução. O relatório mede recall/precision de fontes, F1 lexical, correção por
-regra, recusa, presença de citação e latência de cada etapa. Para regenerá-lo:
+regra, recusa, ausência de citação de fonte na resposta (o chat não cita
+arquivos nem marcações 【...】) e latência de cada etapa. Para regenerá-lo:
 
 ```bash
 python scripts/eval_rag.py \

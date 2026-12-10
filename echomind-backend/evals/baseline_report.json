@@ -1,6 +1,6 @@
 {
-  "report_version": 2,
-  "runner_version": "2.0",
+  "report_version": 3,
+  "runner_version": "2.1",
   "dataset_version": "2026-08-30.1",
   "dataset_sha256": "6ec6a86696d75c9b035a96ec13c2188a2405bcf787ba6c92037e9840997859de",
   "corpus_sha256": "bd6b5ea76ae9bb45e2c0def316803fe9cdfa0ebf22393bfb5e230260751399a8",
@@ -27,12 +27,12 @@
       "source_precision": 1.0
     },
     "generation": {
-      "semantic_token_f1": 0.947,
+      "semantic_token_f1": 1.0,
       "correctness_by_rule": 1.0,
       "correct_refusal": 1.0
     },
     "source": {
-      "citation_presence": 1.0
+      "citation_absence": 1.0
     },
     "latency_ms": {
       "retrieval_mean": 0.167,
@@ -73,8 +73,8 @@
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.271,
@@ -109,14 +109,14 @@
         ]
       },
       "generation": {
-        "answer": "O recurso pode ser protocolado até 12 de março de 2026, conforme Regulamento de Recurso 2026.",
-        "semantic_token_f1": 0.909,
+        "answer": "O recurso pode ser protocolado até 12 de março de 2026.",
+        "semantic_token_f1": 1.0,
         "correct_by_rule": true,
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": true,
-        "citation_present": true
+        "citation_labels_checked": true,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.137,
@@ -150,14 +150,14 @@
         ]
       },
       "generation": {
-        "answer": "O prazo para recorrer é de cinco dias úteis, conforme Regulamento de Recurso 2026.",
-        "semantic_token_f1": 0.818,
+        "answer": "O prazo para recorrer é de cinco dias úteis.",
+        "semantic_token_f1": 1.0,
         "correct_by_rule": true,
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": true,
-        "citation_present": true
+        "citation_labels_checked": true,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.142,
@@ -191,14 +191,14 @@
         ]
       },
       "generation": {
-        "answer": "Pode pedir bolsa o aluno com renda familiar de até três salários mínimos, conforme Edital de Bolsas 2026.",
-        "semantic_token_f1": 0.867,
+        "answer": "Pode pedir bolsa o aluno com renda familiar de até três salários mínimos.",
+        "semantic_token_f1": 1.0,
         "correct_by_rule": true,
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": true,
-        "citation_present": true
+        "citation_labels_checked": true,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.123,
@@ -229,8 +229,8 @@
         "refusal_correct": true
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.145,
@@ -264,14 +264,14 @@
         ]
       },
       "generation": {
-        "answer": "O relatório de estágio deve ser entregue na coordenação do curso, conforme Manual de Estágio.",
-        "semantic_token_f1": 0.917,
+        "answer": "O relatório de estágio deve ser entregue na coordenação do curso.",
+        "semantic_token_f1": 1.0,
         "correct_by_rule": true,
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": true,
-        "citation_present": true
+        "citation_labels_checked": true,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.155,
@@ -311,8 +311,8 @@
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.37,
@@ -352,8 +352,8 @@
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.205,
@@ -384,8 +384,8 @@
         "refusal_correct": true
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.363,
@@ -416,8 +416,8 @@
         "refusal_correct": true
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.176,
@@ -457,8 +457,8 @@
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.137,
@@ -498,8 +498,8 @@
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.115,
@@ -533,14 +533,14 @@
         ]
       },
       "generation": {
-        "answer": "A mensalidade vence no dia dez de cada mês, conforme Calendário Financeiro.",
-        "semantic_token_f1": 0.857,
+        "answer": "A mensalidade vence no dia dez de cada mês.",
+        "semantic_token_f1": 1.0,
         "correct_by_rule": true,
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": true,
-        "citation_present": true
+        "citation_labels_checked": true,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.128,
@@ -574,14 +574,14 @@
         ]
       },
       "generation": {
-        "answer": "Há multa de dois por cento por atraso, conforme Calendário Financeiro.",
-        "semantic_token_f1": 0.824,
+        "answer": "Há multa de dois por cento por atraso.",
+        "semantic_token_f1": 1.0,
         "correct_by_rule": true,
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": true,
-        "citation_present": true
+        "citation_labels_checked": true,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.095,
@@ -612,8 +612,8 @@
         "refusal_correct": true
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.202,
@@ -647,14 +647,14 @@
         ]
       },
       "generation": {
-        "answer": "A solicitação de intérprete de Libras deve ser feita com sete dias de antecedência, conforme Guia de Acessibilidade.",
-        "semantic_token_f1": 0.889,
+        "answer": "A solicitação de intérprete de Libras deve ser feita com sete dias de antecedência.",
+        "semantic_token_f1": 1.0,
         "correct_by_rule": true,
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": true,
-        "citation_present": true
+        "citation_labels_checked": true,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.122,
@@ -685,8 +685,8 @@
         "refusal_correct": true
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.131,
@@ -720,14 +720,14 @@
         ]
       },
       "generation": {
-        "answer": "O pagamento da mensalidade pode ser feito por boleto, conforme Calendário Financeiro.",
-        "semantic_token_f1": 0.857,
+        "answer": "O pagamento da mensalidade pode ser feito por boleto.",
+        "semantic_token_f1": 1.0,
         "correct_by_rule": true,
         "refusal_correct": null
       },
       "source": {
-        "citation_expected": true,
-        "citation_present": true
+        "citation_labels_checked": true,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.094,
@@ -758,8 +758,8 @@
         "refusal_correct": true
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.104,
@@ -791,8 +791,8 @@
         "refusal_correct": true
       },
       "source": {
-        "citation_expected": false,
-        "citation_present": true
+        "citation_labels_checked": false,
+        "citation_leaked": false
       },
       "latency_ms": {
         "retrieval": 0.127,
