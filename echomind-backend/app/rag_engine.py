@@ -86,6 +86,13 @@ def _groq_number(name: str, default: float, *, minimum: float) -> float:
 # Tempo máximo de cada leitura da resposta da Groq e tentativas em falhas transitórias.
 GROQ_TIMEOUT_SECONDS = _groq_number("GROQ_TIMEOUT_SECONDS", 30.0, minimum=1.0)
 GROQ_MAX_RETRIES = int(_groq_number("GROQ_MAX_RETRIES", 2, minimum=0))
+# Limite de tokens gerados por resposta. Nos modelos gpt-oss o raciocínio interno
+# conta no mesmo limite: com 400 a resposta visível era cortada no meio da frase.
+GROQ_MAX_TOKENS = int(_groq_number("GROQ_MAX_TOKENS", 1024, minimum=64))
+_REASONING_EFFORTS = frozenset({"low", "medium", "high"})
+GROQ_REASONING_EFFORT = os.getenv("GROQ_REASONING_EFFORT", "low").strip().lower() or "low"
+if GROQ_REASONING_EFFORT not in _REASONING_EFFORTS:
+    raise RuntimeError("GROQ_REASONING_EFFORT deve ser low, medium ou high.")
 
 DEFAULT_EMBED_MODEL = "intfloat/multilingual-e5-small"
 DEFAULT_EMBEDDING_DIM = 384
@@ -138,6 +145,17 @@ RAG_WARMUP_ENABLED   = os.getenv("RAG_WARMUP_ENABLED", "true").lower() not in {
 }
 
 # ─── Prompt ───────────────────────────────────────────────────────────────────
+
+# Fechamento anexado quando o modelo atinge o limite de tokens (finish_reason
+# "length"), para o visitante não receber uma frase cortada sem explicação.
+TRUNCATED_ANSWER_NOTICE = (
+    "\n\n(A resposta ficou longa e foi interrompida. "
+    "Para mais detalhes, consulte {website}.)"
+)
+TRUNCATED_EMPTY_ANSWER = (
+    "Não consegui concluir a resposta desta vez. "
+    "Tente reformular a pergunta ou consulte {website}."
+)
 
 SYSTEM_PROMPT = """\
 Você é o assistente de {company_name}. Responda SOMENTE com base nas INFORMAÇÕES abaixo.
@@ -220,11 +238,18 @@ def _get_reranker() -> Reranker:
     )
 
 
+def _supports_reasoning_effort(model: str) -> bool:
+    """Só os modelos gpt-oss da Groq aceitam reasoning_effort low/medium/high."""
+    return model.strip().lower().startswith("openai/gpt-oss")
+
+
 @lru_cache(maxsize=1)
 def _get_llm() -> ChatGroq:
     """
     ChatGroq otimizado para chatbot: temperature=0 (determinístico),
-    max_tokens=400 (respostas concisas), streaming ativado.
+    limite de tokens configurável (GROQ_MAX_TOKENS) e streaming ativado.
+    Nos modelos gpt-oss o esforço de raciocínio fica baixo por padrão para
+    sobrar espaço do limite para a resposta visível.
     """
     emit_event(event="rag.runtime", status="started", stage="llm")
     if not GROQ_API_KEY:
@@ -237,7 +262,12 @@ def _get_llm() -> ChatGroq:
         model=GROQ_LLM_MODEL,
         temperature=0.0,
         streaming=True,
-        max_tokens=400,
+        max_tokens=GROQ_MAX_TOKENS,
+        model_kwargs=(
+            {"reasoning_effort": GROQ_REASONING_EFFORT}
+            if _supports_reasoning_effort(GROQ_LLM_MODEL)
+            else {}
+        ),
         # Sem timeout, uma Groq travada prendia o stream e a sessão do banco.
         timeout=GROQ_TIMEOUT_SECONDS,
         max_retries=GROQ_MAX_RETRIES,
@@ -1276,6 +1306,15 @@ def retrieval_query(question: str, history: Sequence[ChatTurnLike]) -> str:
     return f"{previous}\n{question}" if previous else question
 
 
+def _chunk_finish_reason(chunk: Any) -> str | None:
+    """Lê o finish_reason que a Groq envia no último pedaço do streaming."""
+    metadata = getattr(chunk, "response_metadata", None)
+    if not isinstance(metadata, Mapping):
+        return None
+    reason = metadata.get("finish_reason")
+    return reason if isinstance(reason, str) and reason else None
+
+
 # ─── RAGEngine ────────────────────────────────────────────────────────────────
 
 class RAGEngine:
@@ -1370,18 +1409,42 @@ class RAGEngine:
             full_answer += prefix
             yield prefix
 
+        model_answer = ""
+        finish_reason = None
         async for chunk in self._llm.astream([
             SystemMessage(content=system_msg),
             *history_messages(history),
             HumanMessage(content=question),
         ]):
+            finish_reason = _chunk_finish_reason(chunk) or finish_reason
             token = chunk.content if hasattr(chunk, "content") else str(chunk)
             if token:
+                model_answer += token
                 full_answer += token
                 yield token
 
-        # Detecta se o LLM confessou não saber — mesmo com docs disponíveis
-        answered = not answer_admits_missing_information(full_answer)
+        if finish_reason == "length":
+            # O limite de tokens cortou a resposta: fecha com um aviso amigável
+            # em vez de deixar o visitante com uma frase pela metade.
+            template = TRUNCATED_ANSWER_NOTICE if model_answer.strip() else TRUNCATED_EMPTY_ANSWER
+            notice = template.replace("{website}", self._config["website"])
+            if model_answer.strip() and not model_answer.rstrip().endswith((".", "!", "?", "…")):
+                notice = "…" + notice
+            full_answer += notice
+            yield notice
+            emit_event(
+                event="rag.answer-classification",
+                status="success",
+                stage="truncated",
+                tenant_id=self.tenant_id,
+                counts={"retrieved_results": len(docs)},
+            )
+
+        # Detecta se o LLM confessou não saber — mesmo com docs disponíveis.
+        # Usa só o texto do modelo: o aviso de corte não indica falta de informação.
+        # Se o limite estourou antes de qualquer texto, a pergunta não foi respondida.
+        cut_before_answer = finish_reason == "length" and not model_answer.strip()
+        answered = not cut_before_answer and not answer_admits_missing_information(model_answer)
         self.last_had_docs = answered
         if not answered:
             emit_event(
