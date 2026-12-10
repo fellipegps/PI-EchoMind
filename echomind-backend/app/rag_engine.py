@@ -685,6 +685,7 @@ def _validated_document_sources(
         if document.metadata.get("source_type") == "faq" and document.metadata.get("source_id")
     }
     current_faqs: dict[str, str] = {}
+    faq_state_known = False
     session = None
     if requested_faqs:
         # Um vetor de FAQ pode guardar o texto de antes de uma edicao cuja
@@ -700,6 +701,7 @@ def _validated_document_sources(
                 faq_id: f"Pergunta: {question}\nResposta: {answer}"
                 for faq_id, question, answer in faq_rows
             }
+            faq_state_known = True
         except Exception as exc:
             emit_event(
                 event="rag.retrieval-filter",
@@ -714,11 +716,32 @@ def _validated_document_sources(
                     session.rollback()
                 except Exception:
                     pass
+    orphan_faq_ids: set[str] = set()
     for document in eligible:
         if document.metadata.get("source_type") == "faq":
-            content = current_faqs.get(str(document.metadata.get("source_id")))
+            faq_id = str(document.metadata.get("source_id") or "")
+            content = current_faqs.get(faq_id)
             if content is not None:
                 document.page_content = content
+            elif faq_state_known and faq_id in requested_faqs:
+                # A consulta funcionou e a FAQ nao existe mais: o vetor e
+                # residual de uma exclusao e nao pode responder no chat.
+                orphan_faq_ids.add(faq_id)
+    if orphan_faq_ids:
+        eligible = [
+            document for document in eligible
+            if not (
+                document.metadata.get("source_type") == "faq"
+                and str(document.metadata.get("source_id") or "") in orphan_faq_ids
+            )
+        ]
+        emit_event(
+            event="rag.retrieval-filter",
+            status="success",
+            stage="faq-state",
+            tenant_id=tenant_id,
+            counts={"excluded_results": len(orphan_faq_ids)},
+        )
     if requested:
         try:
             if session is None:
@@ -1542,6 +1565,9 @@ class RAGEngine:
                 source_types={source: 1},
                 error_code=safe_error_code(exc),
             )
+            # Quem chama precisa saber da falha: delete_faq nao pode apagar a
+            # FAQ do banco deixando o vetor antigo respondendo no chat.
+            raise
 
     def _upsert_document(
         self,

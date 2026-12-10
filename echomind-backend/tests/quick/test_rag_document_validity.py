@@ -153,7 +153,13 @@ async def test_overfetch_filters_expired_then_restores_ranking_and_top_k(
 async def test_faq_ignores_validity_and_legacy_event_is_filtered(
     monkeypatch,
     rag_engine_module,
+    db,
 ) -> None:
+    from app.database import Faq
+
+    # So FAQs que ainda existem no banco podem responder no chat.
+    db.add(Faq(id="faq-1", tenant_id="tenant-a", question="Pergunta?", answer="Resposta."))
+    db.flush()
     results = [
         (_retrieved("doc-expirado", valid_until="2020-01-01"), 0.05),
         (

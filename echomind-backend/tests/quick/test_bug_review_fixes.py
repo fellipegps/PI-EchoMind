@@ -65,6 +65,73 @@ def test_faq_stays_when_vector_removal_fails(client, db, fake_rag_engine, sample
     assert (faq_id, "faq") in fake_rag_engine.deleted
 
 
+def test_faq_stays_when_real_pgvector_delete_fails(client, db, sample_faq_data, monkeypatch):
+    """Usa o RAGEngine real: o fake acima lança exceção e escondia o bug."""
+    from app import rag_engine
+
+    class BrokenStore:
+        def delete(self, *, ids):
+            raise RuntimeError("pgvector offline")
+
+    real_engine = object.__new__(rag_engine.RAGEngine)
+    real_engine.tenant_id = "test-admin"
+    monkeypatch.setattr(rag_engine, "_get_vector_store", lambda _tenant_id: BrokenStore())
+
+    faq_id = client.post("/faqs", json=sample_faq_data).json()["id"]
+    with patch("app.main.get_rag_engine", return_value=real_engine):
+        assert client.delete(f"/faqs/{faq_id}").status_code == 503
+    db.expire_all()
+    assert db.query(Faq).filter(Faq.id == faq_id).count() == 1
+
+
+def _faq_vector(faq_id: str, text: str):
+    from langchain_core.documents import Document
+
+    return Document(
+        page_content=text,
+        metadata={"source_type": "faq", "source_id": faq_id, "tenant_id": "tenant-a"},
+    )
+
+
+def test_deleted_faq_vector_is_dropped_from_search(db):
+    from app import rag_engine
+
+    db.add(Faq(id="faq-viva", tenant_id="tenant-a", question="Horário?", answer="Das 8h às 22h."))
+    db.flush()
+    candidates = [
+        _faq_vector("faq-viva", "Pergunta: Horário?\nResposta: texto antigo"),
+        _faq_vector("faq-excluida", "Pergunta: Bolsa?\nResposta: texto de uma FAQ apagada"),
+    ]
+
+    kept = rag_engine._validated_document_sources(
+        candidates, tenant_id="tenant-a", today=date(2026, 12, 10), session_factory=lambda: db,
+    )
+
+    assert [doc.metadata["source_id"] for doc in kept] == ["faq-viva"]
+    assert kept[0].page_content == "Pergunta: Horário?\nResposta: Das 8h às 22h."
+
+
+def test_faq_vector_is_kept_when_faq_lookup_fails():
+    from app import rag_engine
+
+    class BrokenSession:
+        def query(self, *_args):
+            raise RuntimeError("banco offline")
+
+        def rollback(self):
+            pass
+
+        def close(self):
+            pass
+
+    candidate = _faq_vector("faq-1", "Pergunta: Bolsa?\nResposta: texto do vetor")
+    kept = rag_engine._validated_document_sources(
+        [candidate], tenant_id="tenant-a", today=date(2026, 12, 10), session_factory=BrokenSession,
+    )
+
+    assert kept == [candidate]
+
+
 @pytest.mark.parametrize("field", ["tone_of_voice", "company_name", "chat_voice_gender"])
 def test_config_rejects_null_required_fields(client, field):
     before = client.get("/config").json()
