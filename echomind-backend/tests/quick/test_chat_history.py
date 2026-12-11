@@ -3,6 +3,8 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.rag_engine import history_messages, retrieval_query
@@ -69,3 +71,35 @@ def test_public_chat_rejects_unknown_roles(client, privacy_config_data):
     )
 
     assert response.status_code == 422
+
+
+def test_retrieval_query_ignores_history_when_the_topic_changes():
+    history = [_turn("user", "Qual o horário da biblioteca?"),
+               _turn("assistant", "Das 7h às 22h.")]
+    question = "Quais documentos preciso para fazer a matrícula?"
+    assert retrieval_query(question, history) == question
+
+
+@pytest.mark.parametrize("question", ["E no sábado?", "Quanto custa?", "Qual a nota pra passar nele?", "Tem taxa?"])
+def test_retrieval_query_keeps_history_for_short_or_anaphoric_questions(question):
+    from app.rag_engine import is_follow_up_question
+
+    history = [_turn("user", "Qual o horário da biblioteca?")]
+    assert is_follow_up_question(question)
+    assert retrieval_query(question, history) == f"Qual o horário da biblioteca?\n{question}"
+
+
+async def test_retrieve_for_turn_retries_short_questions_with_the_previous_one(monkeypatch):
+    from app import rag_engine
+
+    calls = []
+
+    async def fake_retrieve(query, tenant_id, *, today=None):
+        calls.append(query)
+        return ([], None) if len(calls) == 1 else (["fonte"], 0.1)
+
+    monkeypatch.setattr(rag_engine, "_retrieve_docs", fake_retrieve)
+    history = [_turn("user", "Como pedir revisão de nota?")]
+    docs, _nearest, query = await rag_engine.retrieve_for_turn("Quem corrige de novo?", history, "t")
+    assert calls == ["Quem corrige de novo?", "Como pedir revisão de nota?\nQuem corrige de novo?"]
+    assert docs == ["fonte"] and query == calls[-1]

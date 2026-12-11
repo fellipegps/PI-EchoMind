@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessageChunk
 
 
@@ -59,7 +60,7 @@ class _FakeLLM:
 @pytest.mark.asyncio
 async def test_chat_answer_has_no_source_markers(monkeypatch, rag_engine_module) -> None:
     async def retrieve_docs(_question: str, _tenant_id: str, *, today):
-        return [], None
+        return [Document(page_content="Fonte de teste.", metadata={"source_type": "faq", "source_id": "f"})], 0.1
 
     monkeypatch.setattr(rag_engine_module, "_retrieve_docs", retrieve_docs)
     engine = object.__new__(rag_engine_module.RAGEngine)

@@ -170,6 +170,33 @@ Linhas antigas de `chat_metric_daily` continuam no dia UTC em que foram gravadas
 só as novas perguntas usam o dia local. O rollback (`downgrade`) remove o índice e
 volta o trigger para UTC.
 
+## Migration 0032
+
+A `0032` faz a busca lexical do chat ignorar acentos ("matricula" acha
+"matrícula"). Ela cria a extensão `unaccent` (no Supabase, no schema
+`extensions`), o dicionário `public.pt_stopwords`, a configuração de busca
+`public.pt_unaccent` e recria os três índices GIN de texto (FAQs, metadados de
+documentos e chunks) com essa configuração. Não altera dados.
+
+Recriar os índices lê as tabelas inteiras e bloqueia escritas nelas enquanto
+roda; com a base atual isso leva segundos, mas aplique fora do horário de pico.
+O código novo detecta a configuração sozinho e usa `portuguese` enquanto a
+migration não roda, então a API pode ser publicada antes. O `downgrade` volta
+os índices de `0010` e remove a configuração e o dicionário (a extensão fica).
+
+Para aplicar, com backup feito e a partir de `echomind-backend`:
+
+```bash
+alembic upgrade 0032
+```
+
+Confira depois:
+
+```sql
+SELECT to_tsvector('public.pt_unaccent', 'Matrícula') @@ to_tsquery('public.pt_unaccent', 'matricula');  -- true
+SELECT indexname FROM pg_indexes WHERE indexname LIKE '%_fts_pt_unaccent';                              -- 3 linhas
+```
+
 ## Frontend e autenticacao
 
 Na Vercel, produção acompanha `main`. Configure `NEXT_PUBLIC_API_URL` com a URL

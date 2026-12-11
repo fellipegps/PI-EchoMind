@@ -211,9 +211,14 @@ def test_versioned_report_uses_production_embedding_outputs() -> None:
 def test_runtime_default_and_documented_configuration_are_consistent() -> None:
     backend_root = EVALS.parent
 
-    assert "SIMILARITY_THRESHOLD=0.45" in (
-        backend_root / ".env.example"
-    ).read_text(encoding="utf-8")
-    assert "`SIMILARITY_THRESHOLD` permanece em `0.45`" in (
+    from app import rag_engine
+
+    env_example = (backend_root / ".env.example").read_text(encoding="utf-8")
+    assert f"SIMILARITY_THRESHOLD={rag_engine.SIMILARITY_THRESHOLD}" in env_example
+    assert (
+        f"LEXICAL_CONFIRMED_DISTANCE_THRESHOLD={rag_engine.LEXICAL_CONFIRMED_DISTANCE_THRESHOLD}"
+        in env_example
+    )
+    assert "`SIMILARITY_THRESHOLD` é `0.12`" in (
         backend_root / "RAG.md"
     ).read_text(encoding="utf-8")

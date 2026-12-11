@@ -81,15 +81,11 @@ def test_document_chunk_uses_deterministic_id_header_and_metadata(
     stored = store.add_documents.call_args.args[0][0]
     assert store.add_documents.call_args.kwargs == {"ids": [vector_id]}
     assert requested_tenants == ["tenant-a", "tenant-a"]
+    # Arquivo, departamento, datas e páginas ficam só nos metadados (abaixo).
     assert stored.page_content == (
-        "Arquivo: regulamento.pdf\n"
         "Tipo: regulamento\n"
         "Numero: 42/2026\n"
-        "Departamento: Secretaria Academica\n"
-        "Publicado em: 2026-02-01\n"
-        "Valido ate: 2027-02-01\n"
-        "Secao: Dos prazos\n"
-        "Paginas: 2-3\n\n"
+        "Secao: Dos prazos\n\n"
         "Prazo institucional de trinta dias."
     )
     assert stored.metadata == {

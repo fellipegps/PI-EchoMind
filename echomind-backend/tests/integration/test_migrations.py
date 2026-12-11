@@ -293,16 +293,17 @@ def test_document_tables_columns_indexes_and_constraints(postgres_engine: Engine
             connection.execute(
                 text(
                     "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' "
-                    "AND indexname LIKE '%_fts_portuguese'"
+                    "AND indexname LIKE '%_fts_%'"
                 )
             ).scalars()
         )
+    # A migration 0032 trocou os índices de 0010 pela configuração sem acentos.
     assert {
-        "ix_faqs_fts_portuguese",
-        "ix_documents_fts_portuguese",
-        "ix_document_chunks_fts_portuguese",
+        "ix_faqs_fts_pt_unaccent",
+        "ix_documents_fts_pt_unaccent",
+        "ix_document_chunks_fts_pt_unaccent",
     } <= fts_indexes
-    assert "ix_events_fts_portuguese" not in fts_indexes
+    assert not {name for name in fts_indexes if name.endswith("_fts_portuguese")}
 
     document_checks = {
         constraint["name"] for constraint in inspector.get_check_constraints("documents")

@@ -111,7 +111,8 @@ def validate_production(environment: Mapping[str, str]) -> None:
                     invalid.add(name)
             except ValueError:
                 invalid.add(name)
-    for name in ("SIMILARITY_THRESHOLD", "UNCERTAIN_DISTANCE_THRESHOLD", "RERANKER_TIMEOUT_SECONDS", "RAG_WARMUP_TIMEOUT_SECONDS",
+    for name in ("SIMILARITY_THRESHOLD", "LEXICAL_CONFIRMED_DISTANCE_THRESHOLD", "LEXICAL_MIN_COVERAGE",
+                 "RELEVANCE_DISTANCE_MARGIN", "LEXICAL_SEARCH_MIN_COVERAGE", "RERANKER_TIMEOUT_SECONDS", "RAG_WARMUP_TIMEOUT_SECONDS",
                  "GROQ_TIMEOUT_SECONDS"):
         if name in environment:
             try:

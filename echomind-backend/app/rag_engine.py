@@ -20,7 +20,9 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
+import unicodedata
 from collections import Counter
 from datetime import date, datetime
 from functools import lru_cache
@@ -36,6 +38,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .embedding_adapter import E5FastEmbedEmbeddings
+from .lexical_overlap import STOPWORDS, content_terms, lexical_coverage
+from .llm_budget import daily_budget, estimate_tokens, is_rate_limit_error, retry_after_seconds
+from .text_search import active_config as active_text_search_config, or_tsquery_text
 from .retrieval_store import RetrievalPGVector
 from .schemas import sao_paulo_today
 from .database import (
@@ -94,6 +99,16 @@ GROQ_REASONING_EFFORT = os.getenv("GROQ_REASONING_EFFORT", "low").strip().lower(
 if GROQ_REASONING_EFFORT not in _REASONING_EFFORTS:
     raise RuntimeError("GROQ_REASONING_EFFORT deve ser low, medium ou high.")
 
+# Modo econômico (perto do limite diário de tokens, ver app/llm_budget.py).
+GROQ_ECONOMY_MAX_TOKENS = int(_groq_number("GROQ_ECONOMY_MAX_TOKENS", 768, minimum=64))
+ECONOMY_TOP_K_DOCS = int(_groq_number("ECONOMY_TOP_K_DOCS", 2, minimum=1))
+# Teto de caracteres das fontes no prompt (~1.700 tokens). Parents podem ter
+# ~2.400 caracteres cada; sem teto, 3 fontes longas dominavam o prompt.
+RAG_MAX_CONTEXT_CHARS = int(_groq_number("RAG_MAX_CONTEXT_CHARS", 6000, minimum=500))
+# Histórico enviado ao LLM em perguntas de seguimento.
+CHAT_PROMPT_HISTORY_MESSAGES = int(_groq_number("CHAT_PROMPT_HISTORY_MESSAGES", 4, minimum=0))
+CHAT_PROMPT_HISTORY_CHARS = int(_groq_number("CHAT_PROMPT_HISTORY_CHARS", 600, minimum=50))
+
 DEFAULT_EMBED_MODEL = "intfloat/multilingual-e5-small"
 DEFAULT_EMBEDDING_DIM = 384
 
@@ -113,10 +128,25 @@ os.environ.setdefault("HF_HOME", _MODEL_CACHE)
 os.environ.setdefault("TRANSFORMERS_CACHE", _MODEL_CACHE)
 os.environ.setdefault("SENTENCE_TRANSFORMERS_HOME", _MODEL_CACHE)
 
-# Threshold de DISTÂNCIA coseno (0 = idêntico, 2 = oposto).
-# A PR 23 manteve 0.45 porque nenhum candidato passou calibracao + holdout.
-SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "0.45"))
-UNCERTAIN_DISTANCE_THRESHOLD = float(os.getenv("UNCERTAIN_DISTANCE_THRESHOLD", "0.38"))
+# Filtro de relevância por DISTÂNCIA coseno (0 = idêntico, 2 = oposto).
+# Com o multilingual-e5-small as distâncias ficam comprimidas: no eval de
+# recuperação (evals/retrieval_eval_dataset.json) perguntas dentro do escopo
+# ficaram entre 0,07 e 0,18 e fora do escopo entre 0,13 e 0,25. O antigo 0.45
+# deixava passar 100% das perguntas fora do escopo. Por isso há duas faixas:
+# - até SIMILARITY_THRESHOLD a fonte é aceita só pelo vetor;
+# - até LEXICAL_CONFIRMED_DISTANCE_THRESHOLD ela precisa conter ao menos
+#   LEXICAL_MIN_COVERAGE dos termos da pergunta (segunda evidência).
+# RELEVANCE_DISTANCE_MARGIN descarta fontes bem mais distantes que a melhor.
+SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "0.12"))
+LEXICAL_CONFIRMED_DISTANCE_THRESHOLD = max(
+    SIMILARITY_THRESHOLD,
+    float(os.getenv("LEXICAL_CONFIRMED_DISTANCE_THRESHOLD", "0.17")),
+)
+LEXICAL_MIN_COVERAGE = float(os.getenv("LEXICAL_MIN_COVERAGE", "0.4"))
+RELEVANCE_DISTANCE_MARGIN = float(os.getenv("RELEVANCE_DISTANCE_MARGIN", "0.03"))
+# A busca lexical usa OR entre os termos e não tem distância: cada resultado só
+# entra se cobrir esta fração dos termos de conteúdo da pergunta.
+LEXICAL_SEARCH_MIN_COVERAGE = float(os.getenv("LEXICAL_SEARCH_MIN_COVERAGE", "0.6"))
 TOP_K_DOCS           = int(os.getenv("TOP_K_DOCS", "3"))
 _RETRIEVAL_OVERFETCH_MULTIPLIER = 3
 _MIN_RETRIEVAL_CANDIDATES = 10
@@ -151,6 +181,11 @@ RAG_WARMUP_ENABLED   = os.getenv("RAG_WARMUP_ENABLED", "true").lower() not in {
 TRUNCATED_ANSWER_NOTICE = (
     "\n\n(A resposta ficou longa e foi interrompida. "
     "Para mais detalhes, consulte {website}.)"
+)
+REFUSAL_ANSWER = "Não tenho essa informação. Consulte {company_name} ou acesse {website}."
+LLM_LIMIT_ANSWER = (
+    "O assistente atingiu o limite de uso por agora e não conseguiu responder. "
+    "Tente novamente mais tarde ou consulte {website}."
 )
 TRUNCATED_EMPTY_ANSWER = (
     "Não consegui concluir a resposta desta vez. "
@@ -454,30 +489,17 @@ def _document_chunk_content(document: StoredDocument, chunk: DocumentChunk) -> s
     if not chunk.content or not chunk.content.strip():
         raise ValueError("Chunk documental nao pode ter conteudo vazio.")
 
+    # Só tipo, número e seção entram no texto do embedding. Nome do arquivo,
+    # departamento, datas e páginas ficam apenas nos metadados: no eval de
+    # recuperação eles não ajudavam a achar a fonte, poluíam o vetor e ainda
+    # repetiam no prompt o que _format_retrieved_document já mostra.
     header_fields = (
-        ("Arquivo", document.filename),
         ("Tipo", document.document_type),
         ("Numero", document.document_number),
-        ("Departamento", document.department),
-        ("Publicado em", _metadata_date(document.published_at)),
-        ("Valido ate", _metadata_date(document.valid_until)),
         ("Secao", chunk.section_title),
     )
     header = [f"{label}: {value}" for label, value in header_fields if value]
-
-    if chunk.page_start is not None and chunk.page_end is not None:
-        page_value = (
-            str(chunk.page_start)
-            if chunk.page_start == chunk.page_end
-            else f"{chunk.page_start}-{chunk.page_end}"
-        )
-        header.append(f"Paginas: {page_value}")
-    elif chunk.page_start is not None:
-        header.append(f"Pagina inicial: {chunk.page_start}")
-    elif chunk.page_end is not None:
-        header.append(f"Pagina final: {chunk.page_end}")
-
-    return "\n".join([*header, "", chunk.content])
+    return "\n".join([*header, "", chunk.content]) if header else chunk.content
 
 
 def warm_up_rag_runtime() -> None:
@@ -864,94 +886,90 @@ def _search_lexical_documents(
     today: date,
     limit: int,
 ) -> list[Document]:
-    """Busca full-text por tenant em PostgreSQL e preserva metadata do RAG."""
+    """Busca full-text por tenant em PostgreSQL e preserva metadata do RAG.
+
+    O conteúdo de FAQs e chunks usa OR entre os termos, ordenado por ts_rank_cd:
+    com AND (websearch_to_tsquery) quase nada casava, principalmente em perguntas
+    de seguimento. Como OR casa com muita coisa, cada resultado ainda precisa
+    cobrir LEXICAL_SEARCH_MIN_COVERAGE dos termos da pergunta. Os metadados do documento
+    (nome, tipo, número, setor) continuam com AND, para buscas como "edital 12/2026".
+    A configuração ``pt_unaccent`` (migration 0032) ignora acentos.
+    """
     if DATABASE_URL.startswith("sqlite"):
         return []
 
-    query_params = {"question": question, "tenant_id": tenant_id, "today": today, "limit": limit}
-    queries = (
-        (
-            "faq",
-            text(
-                """
-                SELECT id, tenant_id, question, answer,
-                       ts_rank_cd(
-                         to_tsvector('portuguese', coalesce(question, '') || ' ' || coalesce(answer, '')),
-                         websearch_to_tsquery('portuguese', :question)
-                       ) AS rank
-                FROM faqs
-                WHERE tenant_id = :tenant_id
-                  AND to_tsvector('portuguese', coalesce(question, '') || ' ' || coalesce(answer, ''))
-                      @@ websearch_to_tsquery('portuguese', :question)
-                ORDER BY rank DESC, id ASC
-                LIMIT :limit
-                """
-            ),
-        ),
-        (
-            "document_metadata",
-            text(
-                """
-                SELECT c.id, c.tenant_id, c.document_id, c.parent_id, c.chunk_index, c.content,
-                       c.page_start, c.page_end, c.section_title, d.filename, d.mime_type,
-                       d.document_type, d.document_number, d.department, d.published_at, d.valid_until,
-                       ts_rank_cd(
-                         to_tsvector(
-                           'portuguese',
-                           coalesce(d.filename, '') || ' ' || coalesce(d.document_type, '') || ' ' ||
-                           coalesce(d.document_number, '') || ' ' || coalesce(d.department, '')
-                         ),
-                         websearch_to_tsquery('portuguese', :question)
-                       ) AS rank
-                FROM documents d
-                JOIN document_chunks c ON c.document_id = d.id AND c.tenant_id = d.tenant_id
-                WHERE d.tenant_id = :tenant_id AND c.tenant_id = :tenant_id
-                  AND d.status = 'ready'
-                  AND (d.valid_until IS NULL OR d.valid_until >= :today)
-                  AND to_tsvector(
-                        'portuguese',
-                        coalesce(d.filename, '') || ' ' || coalesce(d.document_type, '') || ' ' ||
-                        coalesce(d.document_number, '') || ' ' || coalesce(d.department, '')
-                      )
-                      @@ websearch_to_tsquery('portuguese', :question)
-                ORDER BY rank DESC, c.chunk_index ASC, c.id ASC
-                LIMIT :limit
-                """
-            ),
-        ),
-        (
-            "document_chunk",
-            text(
-                """
-                SELECT c.id, c.tenant_id, c.document_id, c.parent_id, c.chunk_index, c.content,
-                       c.page_start, c.page_end, c.section_title, d.filename, d.mime_type,
-                       d.document_type, d.document_number, d.department, d.published_at, d.valid_until,
-                       ts_rank_cd(
-                         to_tsvector(
-                           'portuguese',
-                           coalesce(c.content, '') || ' ' || coalesce(c.section_title, '')
-                         ),
-                         websearch_to_tsquery('portuguese', :question)
-                       ) AS rank
-                FROM document_chunks c
-                JOIN documents d ON d.id = c.document_id AND d.tenant_id = c.tenant_id
-                WHERE c.tenant_id = :tenant_id AND d.tenant_id = :tenant_id
-                  AND d.status = 'ready'
-                  AND (d.valid_until IS NULL OR d.valid_until >= :today)
-                  AND to_tsvector(
-                        'portuguese',
-                        coalesce(c.content, '') || ' ' || coalesce(c.section_title, '')
-                      )
-                      @@ websearch_to_tsquery('portuguese', :question)
-                ORDER BY rank DESC, c.chunk_index ASC, c.id ASC
-                LIMIT :limit
-                """
-            ),
-        ),
-    )
+    or_query = or_tsquery_text(question)
+    if not or_query:
+        return []
+    query_params = {
+        "question": question, "or_query": or_query,
+        "tenant_id": tenant_id, "today": today, "limit": limit,
+    }
     ranked: dict[tuple[str, str], tuple[Document, float]] = {}
     session = SessionLocal()
     try:
+        config = active_text_search_config(session)
+        content_query = f"to_tsquery('{config}', :or_query)"
+        metadata_query = f"websearch_to_tsquery('{config}', :question)"
+        faq_vector = f"to_tsvector('{config}', coalesce(question, '') || ' ' || coalesce(answer, ''))"
+        metadata_vector = (
+            f"to_tsvector('{config}', coalesce(d.filename, '') || ' ' || coalesce(d.document_type, '') || ' ' || "
+            "coalesce(d.document_number, '') || ' ' || coalesce(d.department, ''))"
+        )
+        chunk_vector = f"to_tsvector('{config}', coalesce(c.content, '') || ' ' || coalesce(c.section_title, ''))"
+        chunk_columns = """
+            c.id, c.tenant_id, c.document_id, c.parent_id, c.chunk_index, c.content,
+            c.page_start, c.page_end, c.section_title, d.filename, d.mime_type,
+            d.document_type, d.document_number, d.department, d.published_at, d.valid_until"""
+        queries = (
+            (
+                "faq",
+                text(
+                    f"""
+                    SELECT id, tenant_id, question, answer,
+                           ts_rank_cd({faq_vector}, {content_query}) AS rank
+                    FROM faqs
+                    WHERE tenant_id = :tenant_id AND {faq_vector} @@ {content_query}
+                    ORDER BY rank DESC, id ASC
+                    LIMIT :limit
+                    """
+                ),
+            ),
+            (
+                "document_metadata",
+                text(
+                    f"""
+                    SELECT {chunk_columns},
+                           ts_rank_cd({metadata_vector}, {metadata_query}) AS rank
+                    FROM documents d
+                    JOIN document_chunks c ON c.document_id = d.id AND c.tenant_id = d.tenant_id
+                    WHERE d.tenant_id = :tenant_id AND c.tenant_id = :tenant_id
+                      AND d.status = 'ready'
+                      AND (d.valid_until IS NULL OR d.valid_until >= :today)
+                      AND {metadata_vector} @@ {metadata_query}
+                    ORDER BY rank DESC, c.chunk_index ASC, c.id ASC
+                    LIMIT :limit
+                    """
+                ),
+            ),
+            (
+                "document_chunk",
+                text(
+                    f"""
+                    SELECT {chunk_columns},
+                           ts_rank_cd({chunk_vector}, {content_query}) AS rank
+                    FROM document_chunks c
+                    JOIN documents d ON d.id = c.document_id AND d.tenant_id = c.tenant_id
+                    WHERE c.tenant_id = :tenant_id AND d.tenant_id = :tenant_id
+                      AND d.status = 'ready'
+                      AND (d.valid_until IS NULL OR d.valid_until >= :today)
+                      AND {chunk_vector} @@ {content_query}
+                    ORDER BY rank DESC, c.chunk_index ASC, c.id ASC
+                    LIMIT :limit
+                    """
+                ),
+            ),
+        )
         for source_type, statement in queries:
             for row in session.execute(statement, query_params).mappings():
                 if source_type == "faq":
@@ -961,6 +979,11 @@ def _search_lexical_documents(
                     )
                 else:
                     document = _lexical_document_chunk(row)
+                if (
+                    source_type != "document_metadata"
+                    and lexical_coverage(question, document.page_content) < LEXICAL_SEARCH_MIN_COVERAGE
+                ):
+                    continue
                 key = _hybrid_source_key(document)
                 rank = float(row["rank"])
                 existing = ranked.get(key)
@@ -1093,6 +1116,29 @@ def _expand_document_parents(
     return expanded
 
 
+def _relevant_vector_candidates(
+    question: str,
+    candidates: Sequence[tuple[Document, float]],
+) -> list[tuple[Document, float]]:
+    """Aplica o filtro de relevância a candidatos já ordenados por distância.
+
+    Perto o bastante, o vetor basta. Na faixa intermediária, onde perguntas fora
+    do escopo também aparecem, a fonte precisa repetir parte dos termos da pergunta.
+    Fontes muito mais distantes que a melhor aprovada são descartadas.
+    """
+    approved: list[tuple[Document, float]] = []
+    for document, distance in candidates:
+        if distance > LEXICAL_CONFIRMED_DISTANCE_THRESHOLD:
+            continue
+        if approved and distance > approved[0][1] + RELEVANCE_DISTANCE_MARGIN:
+            continue
+        if distance <= SIMILARITY_THRESHOLD or (
+            lexical_coverage(question, document.page_content) >= LEXICAL_MIN_COVERAGE
+        ):
+            approved.append((document, distance))
+    return approved
+
+
 async def _retrieve_docs(
     question: str,
     tenant_id: str,
@@ -1178,11 +1224,7 @@ async def _retrieve_docs(
         and _document_is_current(doc, today=reference_date)
     ]
     current_candidates.sort(key=lambda item: item[1])
-    approved_candidates = [
-        (doc, distance)
-        for doc, distance in current_candidates
-        if distance <= SIMILARITY_THRESHOLD
-    ][:candidate_k]
+    approved_candidates = _relevant_vector_candidates(question, current_candidates)[:candidate_k]
 
     baseline_vector_documents = [
         doc for doc, _distance in approved_candidates[:TOP_K_DOCS]
@@ -1300,10 +1342,66 @@ def history_messages(history: Sequence[ChatTurnLike]) -> list[HumanMessage | AIM
     return messages
 
 
+_FOLLOW_UP_OPENERS = frozenset({"e", "mas", "entao", "tambem", "alem"})
+_ANAPHORIC_WORDS = frozenset({
+    "dele", "dela", "deles", "delas", "nele", "nela", "neles", "nelas", "disso", "nisso",
+    "disto", "isso", "isto", "esse", "essa", "esses", "essas", "ele", "ela", "eles", "elas",
+    "aquilo", "aquele", "aquela", "mesmo", "mesma", "la", "dai",
+})
+
+
+def _folded_words(text_value: str) -> list[str]:
+    decomposed = unicodedata.normalize("NFKD", text_value.casefold())
+    return re.findall(r"[a-z0-9]+", "".join(c for c in decomposed if not unicodedata.combining(c)))
+
+
+def is_follow_up_question(question: str) -> bool:
+    """Pergunta que só faz sentido com a anterior ("E no sábado?", "Quanto custa?")."""
+    words = _folded_words(question)
+    if not words:
+        return False
+    if words[0] in _FOLLOW_UP_OPENERS or _ANAPHORIC_WORDS.intersection(words):
+        return True
+    return len(content_terms(question)) <= 1
+
+
+def _previous_user_question(history: Sequence[ChatTurnLike]) -> str:
+    return next((turn.content for turn in reversed(history) if turn.role == "user"), "")
+
+
 def retrieval_query(question: str, history: Sequence[ChatTurnLike]) -> str:
-    """Junta a última pergunta do visitante à atual para a busca entender o assunto."""
-    previous = next((turn.content for turn in reversed(history) if turn.role == "user"), "")
-    return f"{previous}\n{question}" if previous else question
+    """Texto usado na busca: a pergunta, mais a anterior só em seguimentos.
+
+    Juntar sempre as duas perguntas misturava assuntos quando o visitante mudava
+    de tema e quase zerava a busca lexical. Agora o histórico entra apenas em
+    perguntas curtas ou anafóricas.
+    """
+    previous = _previous_user_question(history)
+    if previous and is_follow_up_question(question):
+        return f"{previous}\n{question}"
+    return question
+
+
+async def retrieve_for_turn(
+    question: str,
+    history: Sequence[ChatTurnLike],
+    tenant_id: str,
+    *,
+    today: date | None = None,
+) -> tuple[list[Document], float | None, str]:
+    """Recupera fontes para uma pergunta da conversa.
+
+    Se a pergunta foi buscada sozinha, não achou nada e é curta (até dois termos
+    de conteúdo), tenta mais uma vez junto da pergunta anterior, cobrindo
+    seguimentos sem marca clara como "Quem corrige de novo?".
+    """
+    query = retrieval_query(question, history)
+    docs, nearest = await _retrieve_docs(query, tenant_id, today=today)
+    previous = _previous_user_question(history)
+    if not docs and previous and query == question and len(content_terms(question)) <= 2:
+        query = f"{previous}\n{question}"
+        docs, nearest = await _retrieve_docs(query, tenant_id, today=today)
+    return docs, nearest, query
 
 
 class _SourceMarkerFilter:
@@ -1383,6 +1481,68 @@ def _chunk_finish_reason(chunk: Any) -> str | None:
 
 # ─── RAGEngine ────────────────────────────────────────────────────────────────
 
+_MONTHS = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+           "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+_GREETING_WORDS = frozenset({
+    "oi", "ola", "opa", "eai", "bom", "boa", "dia", "tarde", "noite", "tudo", "bem", "beleza",
+    "blz", "ok", "certo", "hello", "hi", "tchau", "ate", "logo", "mais",
+})
+_THANKS_WORDS = frozenset({"obrigado", "obrigada", "obg", "brigado", "valeu", "vlw", "agradeco", "grato", "grata"})
+
+
+def small_talk_answer(question: str, company_name: str) -> str | None:
+    """Resposta pronta para cumprimentos e agradecimentos sem pergunta."""
+    words = _folded_words(question)
+    other_words = [
+        word for word in words
+        if word not in _GREETING_WORDS and word not in _THANKS_WORDS and word not in STOPWORDS
+    ]
+    if not words or len(words) > 6 or other_words:
+        return None
+    if _THANKS_WORDS.intersection(words):
+        return f"Por nada! Se tiver outra dúvida sobre {company_name}, é só perguntar."
+    if _GREETING_WORDS.intersection(words):
+        return f"Olá! Sou o assistente de {company_name}. Como posso ajudar?"
+    return None
+
+
+def _prompt_history(history: Sequence[ChatTurnLike]) -> list[HumanMessage | AIMessage]:
+    """Últimas trocas, com respostas antigas encurtadas (elas pesam no prompt)."""
+    recent = list(history)[-CHAT_PROMPT_HISTORY_MESSAGES:] if CHAT_PROMPT_HISTORY_MESSAGES else []
+    trimmed = [
+        SimpleNamespace(
+            role=turn.role,
+            content=turn.content if len(turn.content) <= CHAT_PROMPT_HISTORY_CHARS
+            else turn.content[:CHAT_PROMPT_HISTORY_CHARS].rstrip() + "…",
+        )
+        for turn in recent
+    ]
+    return history_messages(trimmed)
+
+
+def _cap_context_documents(docs: Sequence[Document], max_chars: int) -> list[Document]:
+    """Limita o contexto enviado ao LLM, na ordem de relevância.
+
+    A primeira fonte sempre entra (encurtada se precisar); as seguintes só se
+    couberem inteiras.
+    """
+    capped: list[Document] = []
+    used = 0
+    for document in docs:
+        size = len(document.page_content)
+        if not capped and size > max_chars:
+            capped.append(Document(
+                page_content=document.page_content[:max_chars].rstrip() + "…",
+                metadata=document.metadata,
+            ))
+            break
+        if capped and used + size > max_chars:
+            break
+        capped.append(document)
+        used += size
+    return capped
+
+
 class RAGEngine:
 
     def __init__(self, db: Session, tenant_id: str):
@@ -1442,54 +1602,114 @@ class RAGEngine:
            que os docs eram irrelevantes (falsos positivos do retriever).
         """
         reference_date = sao_paulo_today()
-        docs, nearest_distance = await _retrieve_docs(
-            retrieval_query(question, history), self.tenant_id, today=reference_date,
-        )
-        self._last_retrieved_count = len(docs)
         institution_context = _build_institution_context(self._config)
 
-        # O LLM sempre recebe a ficha institucional; FAQs e documentos entram quando
-        # o retriever encontra documentos relevantes.
-        doc_context = "\n\n---\n\n".join(_format_retrieved_document(d) for d in docs)
-        context_text = (
-            f"{institution_context}\n\n---\n\n{doc_context}"
-            if doc_context
-            else institution_context
-        )
-        _months = ["","janeiro","fevereiro","março","abril","maio","junho",
-                   "julho","agosto","setembro","outubro","novembro","dezembro"]
-        _t = reference_date
-        today_str = f"{_t.day} de {_months[_t.month]} de {_t.year}"
-        system_msg = (
-            SYSTEM_PROMPT
-            .replace("{company_name}", self._config["company_name"])
-            .replace("{website}",      self._config["website"])
-            .replace("{tone}",         self._config["tone"])
-            .replace("{today}",        today_str)
-            .replace("{context}",      context_text)
-        )
+        # Cumprimentos e agradecimentos não precisam de busca nem de LLM.
+        small_talk = small_talk_answer(question, self._config["company_name"])
+        if small_talk is not None:
+            self._last_retrieved_count = 0
+            self.last_had_docs = True
+            emit_event(event="rag.llm-skipped", status="success", stage="small-talk", tenant_id=self.tenant_id)
+            yield small_talk
+            return
 
+        docs, _nearest_distance, _query = await retrieve_for_turn(
+            question, history, self.tenant_id, today=reference_date,
+        )
+        self._last_retrieved_count = len(docs)
+
+        # Sem fonte aprovada e sem relação com a ficha da instituição, a resposta
+        # do LLM seria a recusa padrão: responde direto e economiza a chamada.
+        if not docs and lexical_coverage(question, institution_context) < LEXICAL_MIN_COVERAGE:
+            self.last_had_docs = False
+            emit_event(event="rag.llm-skipped", status="success", stage="no-context", tenant_id=self.tenant_id)
+            yield self._fill(REFUSAL_ANSWER)
+            return
+
+        # O histórico só entra em perguntas de seguimento, como na busca.
+        prompt_history = (
+            _prompt_history(history) if history and is_follow_up_question(question) else []
+        )
+        docs = _cap_context_documents(docs, RAG_MAX_CONTEXT_CHARS)
+        system_msg = self._system_message(institution_context, docs, reference_date)
+        estimated_prompt = estimate_tokens(
+            system_msg + "".join(m.content for m in prompt_history) + question
+        )
+        decision = daily_budget.check(estimated_prompt + GROQ_MAX_TOKENS)
+        if not decision.allowed:
+            self.last_had_docs = False
+            emit_event(
+                event="rag.llm-skipped", status="success", stage=decision.reason or "budget",
+                tenant_id=self.tenant_id,
+                counts={"used_tokens": decision.used, "budget_tokens": decision.budget},
+                level=logging.WARNING,
+            )
+            yield self._fill(LLM_LIMIT_ANSWER)
+            return
+        max_tokens = GROQ_MAX_TOKENS
+        if decision.economy:
+            # Perto do limite diário: sem histórico, menos fontes e resposta menor.
+            prompt_history = []
+            docs = docs[:ECONOMY_TOP_K_DOCS]
+            system_msg = self._system_message(institution_context, docs, reference_date)
+            estimated_prompt = estimate_tokens(system_msg + question)
+            max_tokens = min(GROQ_MAX_TOKENS, GROQ_ECONOMY_MAX_TOKENS)
+        llm = self._llm if max_tokens == GROQ_MAX_TOKENS else self._llm.bind(max_tokens=max_tokens)
+
+        # O antigo prefixo "Não tenho certeza..." saiu: ele podia anteceder uma
+        # recusa do modelo e contradizê-la. Fontes duvidosas agora nem chegam ao LLM.
         full_answer = ""
-        if nearest_distance is not None and nearest_distance >= UNCERTAIN_DISTANCE_THRESHOLD:
-            prefix = "Não tenho certeza, mas com base nas informações encontradas: "
-            full_answer += prefix
-            yield prefix
 
         model_answer = ""
         finish_reason = None
+        reported_tokens: int | None = None
         source_filter = _SourceMarkerFilter()
-        async for chunk in self._llm.astream([
-            SystemMessage(content=system_msg),
-            *history_messages(history),
-            HumanMessage(content=question),
-        ]):
-            finish_reason = _chunk_finish_reason(chunk) or finish_reason
-            raw = chunk.content if hasattr(chunk, "content") else str(chunk)
-            token = source_filter.feed(raw) if raw else ""
-            if token:
-                model_answer += token
-                full_answer += token
-                yield token
+        try:
+            async for chunk in llm.astream([
+                SystemMessage(content=system_msg),
+                *prompt_history,
+                HumanMessage(content=question),
+            ]):
+                finish_reason = _chunk_finish_reason(chunk) or finish_reason
+                usage = getattr(chunk, "usage_metadata", None)
+                if usage and usage.get("total_tokens"):
+                    reported_tokens = int(usage["total_tokens"])
+                raw = chunk.content if hasattr(chunk, "content") else str(chunk)
+                token = source_filter.feed(raw) if raw else ""
+                if token:
+                    model_answer += token
+                    full_answer += token
+                    yield token
+        except Exception as exc:
+            if not is_rate_limit_error(exc) or full_answer:
+                raise
+            # 429 da Groq (por minuto ou por dia): pausa as chamadas e responde
+            # com aviso amigável; o visitante pode encaminhar a pergunta.
+            daily_budget.block_for(retry_after_seconds(exc))
+            self.last_had_docs = False
+            emit_event(
+                event="rag.llm-skipped", status="error", stage="rate-limited",
+                tenant_id=self.tenant_id, error_code=safe_error_code(exc), level=logging.WARNING,
+            )
+            yield self._fill(LLM_LIMIT_ANSWER)
+            return
+        finally:
+            # Sem o total informado pela Groq (stream interrompido), usa a estimativa.
+            spent = reported_tokens if reported_tokens is not None else (
+                estimated_prompt + estimate_tokens(model_answer) if model_answer else 0
+            )
+            if spent:
+                daily_budget.record(spent)
+                emit_event(
+                    event="rag.llm-usage", status="success", stage="generation",
+                    tenant_id=self.tenant_id,
+                    counts={
+                        "total_tokens": spent,
+                        "estimated_prompt_tokens": estimated_prompt,
+                        "daily_used_tokens": daily_budget.snapshot()["used_tokens"],
+                        "economy_mode": int(decision.economy),
+                    },
+                )
         tail = source_filter.flush()
         if tail:
             model_answer += tail
@@ -1527,6 +1747,30 @@ class RAGEngine:
                 tenant_id=self.tenant_id,
                 counts={"retrieved_results": len(docs)},
             )
+
+    def _fill(self, template: str) -> str:
+        return (
+            template.replace("{company_name}", self._config["company_name"])
+            .replace("{website}", self._config["website"])
+        )
+
+    def _system_message(
+        self, institution_context: str, docs: Sequence[Document], reference_date: date,
+    ) -> str:
+        """Prompt de sistema: ficha institucional sempre, fontes quando houver."""
+        doc_context = "\n\n---\n\n".join(_format_retrieved_document(d) for d in docs)
+        context_text = (
+            f"{institution_context}\n\n---\n\n{doc_context}" if doc_context else institution_context
+        )
+        today_str = f"{reference_date.day} de {_MONTHS[reference_date.month]} de {reference_date.year}"
+        return (
+            SYSTEM_PROMPT
+            .replace("{company_name}", self._config["company_name"])
+            .replace("{website}",      self._config["website"])
+            .replace("{tone}",         self._config["tone"])
+            .replace("{today}",        today_str)
+            .replace("{context}",      context_text)
+        )
 
     # ─── Indexação ───────────────────────────────────────────────────────────
 

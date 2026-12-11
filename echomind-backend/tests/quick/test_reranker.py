@@ -217,9 +217,21 @@ async def test_timeout_keeps_capacity_bounded_until_abandoned_inference_finishes
         gate.shutdown()
 
 
+
+@pytest.fixture
+def relevance_filter_off(monkeypatch):
+    """Isola a ordenação do reranker do filtro de relevância (testado à parte)."""
+    from app import rag_engine
+
+    monkeypatch.setattr(rag_engine, "SIMILARITY_THRESHOLD", 0.45)
+    monkeypatch.setattr(rag_engine, "LEXICAL_CONFIRMED_DISTANCE_THRESHOLD", 0.45)
+    monkeypatch.setattr(rag_engine, "RELEVANCE_DISTANCE_MARGIN", 1.0)
+
+
 @pytest.mark.asyncio
 async def test_retrieval_reranks_only_the_fused_candidate_pool(
     quick_test_context,
+    relevance_filter_off,
     monkeypatch,
     persist_retrieval_sources,
 ) -> None:
@@ -273,6 +285,7 @@ async def test_retrieval_reranks_only_the_fused_candidate_pool(
 )
 async def test_retrieval_falls_back_to_pr24_on_error_or_timeout(
     quick_test_context,
+    relevance_filter_off,
     monkeypatch,
     persist_retrieval_sources,
     fake,

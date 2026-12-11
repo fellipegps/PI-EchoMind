@@ -142,6 +142,7 @@ class ReleaseTests(unittest.TestCase):
             ("0026", "0029"), ("0027", "0029"), ("0028", "0029"),
             ("0026", "0030"), ("0027", "0030"), ("0028", "0030"), ("0029", "0030"),
             ("0027", "0031"), ("0028", "0031"), ("0029", "0031"), ("0030", "0031"),
+            ("0028", "0032"), ("0029", "0032"), ("0030", "0032"), ("0031", "0032"),
         ):
             with self.subTest(previous=previous, candidate=candidate):
                 host = FakeHost({("healthy", "new")}, heads={"old": previous, "new": candidate})

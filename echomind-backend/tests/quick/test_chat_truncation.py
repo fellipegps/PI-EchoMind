@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from langchain_core.documents import Document
 from langchain_core.messages import AIMessageChunk
 
 
@@ -48,7 +49,7 @@ def _engine(rag_engine_module, llm):
 @pytest.fixture()
 def captured_events(monkeypatch, rag_engine_module):
     async def retrieve_docs(_question: str, _tenant_id: str, *, today):
-        return [], None
+        return [Document(page_content="Fonte de teste.", metadata={"source_type": "faq", "source_id": "f"})], 0.1
 
     events: list[dict] = []
     monkeypatch.setattr(rag_engine_module, "_retrieve_docs", retrieve_docs)
