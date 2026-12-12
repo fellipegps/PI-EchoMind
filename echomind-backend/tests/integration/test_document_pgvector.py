@@ -492,7 +492,7 @@ async def test_real_postgresql_hybrid_search_is_lexical_tenant_scoped_and_validi
 async def test_real_pgvector_retrieval_excludes_expired_chunks_and_keeps_tenant(
     real_rag_runtime,
 ) -> None:
-    from app.database import Document, DocumentChunk, SessionLocal
+    from app.database import Document, DocumentChunk, Faq, SessionLocal
 
     query = "regra sintetica de validade"
     tenant_a = "pr17-validity-a"
@@ -525,6 +525,9 @@ async def test_real_pgvector_retrieval_excludes_expired_chunks_and_keeps_tenant(
                 source_id=source_id, source_type="document_chunk", content=query,
                 extra_metadata={"valid_until": validity.isoformat(), "document_id": document.id},
             )
+        # So FAQs que ainda existem no banco podem responder no chat.
+        session.add(Faq(id="faq-a", tenant_id=tenant_a, question=query, answer=query))
+        session.commit()
         indexer_a._upsert_document(
             source_id="faq-a", source_type="faq", content=query,
             extra_metadata={"valid_until": "2020-01-01"},
@@ -543,6 +546,9 @@ async def test_real_pgvector_retrieval_excludes_expired_chunks_and_keeps_tenant(
         assert distance_a == pytest.approx(0.0, abs=1e-6)
         assert distance_b == pytest.approx(0.0, abs=1e-6)
     finally:
+        session.rollback()
+        session.query(Faq).filter(Faq.id == "faq-a", Faq.tenant_id == tenant_a).delete()
+        session.commit()
         session.close()
         for tenant_id, document_id in stored_documents:
             _remove_processing_document(tenant_id, document_id)

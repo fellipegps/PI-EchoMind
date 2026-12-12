@@ -1126,9 +1126,12 @@ def _relevant_vector_candidates(
     do escopo também aparecem, a fonte precisa repetir parte dos termos da pergunta.
     Fontes muito mais distantes que a melhor aprovada são descartadas.
     """
+    # Lido a cada chamada: a faixa intermediária nunca fica abaixo do limiar
+    # direto, mesmo que SIMILARITY_THRESHOLD seja ajustado depois da importação.
+    lexical_threshold = max(SIMILARITY_THRESHOLD, LEXICAL_CONFIRMED_DISTANCE_THRESHOLD)
     approved: list[tuple[Document, float]] = []
     for document, distance in candidates:
-        if distance > LEXICAL_CONFIRMED_DISTANCE_THRESHOLD:
+        if distance > lexical_threshold:
             continue
         if approved and distance > approved[0][1] + RELEVANCE_DISTANCE_MARGIN:
             continue
