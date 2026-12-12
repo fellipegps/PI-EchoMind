@@ -519,3 +519,27 @@ def test_chunk_document_rejects_empty_text_without_empty_chunks(ingestion) -> No
 
     with pytest.raises(ingestion.EmptyExtractedDocumentError):
         ingestion.chunk_document(document)
+
+
+def test_long_paragraph_splits_at_accented_chapter_and_section_headings():
+    from app.document_ingestion import ExtractedDocument, ExtractedTextBlock, chunk_document
+
+    filler = "texto do regulamento " * 20
+    paragraph = f"{filler}CAPÍTULO II Das provas {filler}Seção III Da revisão {filler}"
+    chunks = chunk_document(
+        ExtractedDocument(blocks=(ExtractedTextBlock(text=paragraph),)),
+        chunk_size=500,
+        chunk_overlap=0,
+    )
+    # O corte cai no título acentuado, e não num espaço qualquer do texto.
+    # (keep_separator="end" deixa a palavra do título no fim do trecho anterior.)
+    assert [chunk.content.rstrip().rsplit(" ", 1)[-1] for chunk in chunks[:-1]] == ["CAPÍTULO", "Seção"]
+    assert chunks[1].content.startswith("II Das provas")
+    assert chunks[2].content.startswith("III Da revisão")
+
+
+def test_institutional_separators_include_accented_variants():
+    from app.document_ingestion import INSTITUTIONAL_CHUNK_SEPARATORS
+
+    for heading in ("Capítulo ", "CAPÍTULO ", "Seção ", "SEÇÃO ", "Capitulo ", "SECAO "):
+        assert heading in INSTITUTIONAL_CHUNK_SEPARATORS

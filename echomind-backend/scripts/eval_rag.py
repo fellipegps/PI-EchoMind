@@ -22,7 +22,7 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any, Callable
 
-RUNNER_VERSION = "2.0"
+RUNNER_VERSION = "2.1"
 REQUIRED_CASE_FIELDS = {
     "id", "tenant_id", "fixture_corpus", "question", "expected",
 }
@@ -239,9 +239,14 @@ def generate(question: str, retrieved: list[RetrievedSource]) -> str:
         enumerate(segments),
         key=lambda item: (_cosine_similarity(question, item[1]), -item[0]),
     )[1].rstrip(".")
-    if source["type"] == "document_chunk":
-        return f"{answer}, conforme {source['label']}."
+    # O chat não cita a fonte na resposta; a geração sintética segue a mesma regra.
     return f"{answer}."
+
+
+def _has_source_citation(answer: str, labels: list[str]) -> bool:
+    """Indica se a resposta expõe a fonte: rótulo do documento ou marcação 【...】."""
+    folded = answer.casefold()
+    return "【" in answer or any(label.casefold() in folded for label in labels if label)
 
 
 def _elapsed_ms(start_ns: int, end_ns: int) -> float:
@@ -290,7 +295,7 @@ def evaluate(dataset: dict[str, Any], *, clock: Clock = time.perf_counter_ns) ->
     correctness: list[float] = []
     similarity: list[float] = []
     refusals: list[float] = []
-    citations: list[float] = []
+    citation_absence: list[float] = []
     retrieval_latencies: list[float] = []
     generation_latencies: list[float] = []
 
@@ -309,10 +314,7 @@ def evaluate(dataset: dict[str, Any], *, clock: Clock = time.perf_counter_ns) ->
         required_terms = _normalized_tokens(expected["expected_answer"])
         answer_terms = _normalized_tokens(answer)
         answer_correct = refused if is_refusal_case else not refused and required_terms <= answer_terms
-        citation_present = (
-            any(label.casefold() in answer.casefold() for label in expected["citation_labels"])
-            if expected["citation_labels"] else True
-        )
+        citation_leaked = _has_source_citation(answer, expected["citation_labels"])
 
         retrieval_recall.append(recall)
         retrieval_precision.append(precision)
@@ -320,8 +322,7 @@ def evaluate(dataset: dict[str, Any], *, clock: Clock = time.perf_counter_ns) ->
         similarity.append(answer_similarity)
         if is_refusal_case:
             refusals.append(float(refused))
-        if expected["citation_labels"]:
-            citations.append(float(citation_present))
+        citation_absence.append(float(not citation_leaked))
         retrieval_latencies.append(observed.retrieval_latency_ms)
         generation_latencies.append(observed.generation_latency_ms)
         case_results.append({
@@ -343,8 +344,8 @@ def evaluate(dataset: dict[str, Any], *, clock: Clock = time.perf_counter_ns) ->
                 "refusal_correct": refused == is_refusal_case if is_refusal_case else None,
             },
             "source": {
-                "citation_expected": bool(expected["citation_labels"]),
-                "citation_present": citation_present,
+                "citation_labels_checked": bool(expected["citation_labels"]),
+                "citation_leaked": citation_leaked,
             },
             "latency_ms": {
                 "retrieval": observed.retrieval_latency_ms,
@@ -355,13 +356,13 @@ def evaluate(dataset: dict[str, Any], *, clock: Clock = time.perf_counter_ns) ->
                 reason for reason, failed in (
                     ("retrieval", recall < 1 or precision < 1),
                     ("answer", not answer_correct),
-                    ("citation", not citation_present),
+                    ("citation_leak", citation_leaked),
                 ) if failed
             ],
         })
 
     return {
-        "report_version": 2,
+        "report_version": 3,
         "runner_version": RUNNER_VERSION,
         "dataset_version": dataset.get("dataset_version"),
         "dataset_sha256": _canonical_hash(dataset),
@@ -381,7 +382,7 @@ def evaluate(dataset: dict[str, Any], *, clock: Clock = time.perf_counter_ns) ->
                 "correctness_by_rule": _mean(correctness),
                 "correct_refusal": _mean(refusals),
             },
-            "source": {"citation_presence": _mean(citations)},
+            "source": {"citation_absence": _mean(citation_absence)},
             "latency_ms": {
                 "retrieval_mean": _mean(retrieval_latencies),
                 "retrieval_p95": percentile_95(retrieval_latencies),

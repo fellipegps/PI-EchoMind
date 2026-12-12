@@ -117,6 +117,25 @@ describe("documentApi", () => {
     }
   });
 
+  it("baixa o original autenticado como blob e expõe a mensagem de original indisponível", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response("%PDF bytes", { status: 200, headers: { "Content-Type": "application/pdf" } }))
+      .mockResolvedValueOnce(jsonResponse({ detail: "Arquivo original indisponível. Envie o documento novamente." }, 404));
+
+    const blob = await documentApi.downloadOriginal("documento 1");
+    await expect(blob.text()).resolves.toBe("%PDF bytes");
+    await expect(documentApi.downloadOriginal("documento 1")).rejects.toThrow(
+      "Arquivo original indisponível. Envie o documento novamente."
+    );
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      `${API_URL}/documents/documento%201/download`,
+      expect.objectContaining({ method: "GET" })
+    );
+    expect(requestHeaders(fetchMock.mock.calls[0]).get("Authorization")).toBe("Bearer token-do-admin");
+  });
+
   it("envia arquivo e metadata permitida em FormData sem definir Content-Type", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(document, 202));
     const file = new File(["conteúdo sintético"], "regulamento.pdf", {

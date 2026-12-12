@@ -136,7 +136,7 @@ async def test_prompt_and_retrieval_share_day_even_across_midnight(monkeypatch, 
     async def retrieve(_question, _tenant, **kwargs):
         captured["date"] = kwargs.get("today")
         frozen_clock.instant += timedelta(days=1)
-        return [], None
+        return [Document(page_content="Fonte de teste.", metadata={"source_type": "faq", "source_id": "f"})], 0.1
 
     class LLM:
         async def astream(self, messages):

@@ -31,6 +31,7 @@ import logging
 import json
 import os
 import time
+from urllib.parse import quote
 from pathlib import Path
 
 from .database import get_db
@@ -1128,6 +1129,70 @@ def get_stored_document(
     if document is None:
         raise HTTPException(status_code=404, detail="Documento não encontrado.")
     return document
+
+
+def _content_disposition_attachment(filename: str) -> str:
+    """Anexo com nome ASCII seguro e o nome UTF-8 original codificado (RFC 6266)."""
+    clean = "".join(char for char in filename if char.isprintable()) or "documento"
+    fallback = "".join(
+        char if char.isascii() and (char.isalnum() or char in " ._-()") else "_"
+        for char in clean
+    ).strip() or "documento"
+    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{quote(clean, safe='')}"
+
+
+@router_documents.get("/{document_id}/download")
+def download_stored_document(
+    document_id: str,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(get_current_user),
+):
+    """Devolve o arquivo original exatamente como foi enviado pela própria instituição."""
+    document = get_document(
+        db,
+        tenant_id=current_user.id,
+        document_id=document_id,
+    )
+    if document is None:
+        raise HTTPException(status_code=404, detail="Documento não encontrado.")
+
+    storage = document_storage()
+    try:
+        content = storage.read_original(
+            tenant_id=current_user.id,
+            document_id=document.id,
+            digest=document.sha256,
+            size=document.size_bytes,
+        )
+    except FileNotFoundError as exc:
+        # Documentos enviados antes do armazenamento durável não têm original.
+        raise HTTPException(
+            status_code=404,
+            detail="Arquivo original indisponível. Envie o documento novamente.",
+        ) from exc
+    except (DocumentStorageError, OSError) as exc:
+        emit_event(
+            event="rag.document-download", status="error", stage="original-read",
+            tenant_id=current_user.id, error_code=safe_error_code(exc),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Não foi possível ler o arquivo original.",
+        ) from exc
+
+    emit_event(
+        event="rag.document-download", status="success", stage="original-read",
+        tenant_id=current_user.id,
+    )
+    return Response(
+        content=content,
+        media_type=document.mime_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": _content_disposition_attachment(document.filename),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 def _compensate_failed_document_delete(

@@ -4,6 +4,12 @@ O [guia do backend](README.md) explica como configurar e executar a API. Rode os
 
 ## Reindexação manual
 
+> **Cabeçalho do embedding (dezembro de 2026).** O texto vetorizado de cada
+> chunk passou a ter só tipo, número e seção do documento (nome do arquivo,
+> departamento, datas e páginas ficam nos metadados). Vetores antigos continuam
+> funcionando, mas só ganham a melhoria depois de reconstruídos com o
+> procedimento abaixo (`reindex_all.py`).
+
 O embedding padrao e `intfloat/multilingual-e5-small`, com exatamente 384
 dimensoes. O adapter aplica `query: ` nas consultas e `passage: ` nas FAQs e
 chunks **somente na entrada do encoder**; o texto persistido/apresentado, os
@@ -123,7 +129,8 @@ adaptadores locais determinísticos. Ele não importa o runtime de produção ne
 faz chamadas de rede, PGVector, embedding remoto ou LLM. As observações não são
 lidas das expectativas: fontes, respostas e latências são produzidas durante a
 execução. O relatório mede recall/precision de fontes, F1 lexical, correção por
-regra, recusa, presença de citação e latência de cada etapa. Para regenerá-lo:
+regra, recusa, ausência de citação de fonte na resposta (o chat não cita
+arquivos nem marcações 【...】) e latência de cada etapa. Para regenerá-lo:
 
 ```bash
 python scripts/eval_rag.py \
@@ -136,16 +143,69 @@ configuração de produção e o adaptador de avaliação e inclui hashes do dat
 e corpus. Ele é uma baseline executável de infraestrutura sintética, não mede a
 qualidade do modelo real nem autoriza mudar threshold, embeddings ou estratégia.
 
+### Eval de recuperação com o código real
+
+`eval_rag.py` acima é uma baseline sintética (20 casos, adaptadores de
+brinquedo): ele não roda o retriever de produção e não mede mudanças de
+threshold, busca lexical ou histórico. Para isso existe
+`scripts/eval_retrieval.py`, com 91 casos em `evals/retrieval_eval_dataset.json`
+sobre um corpus fictício de duas instituições (`evals/retrieval_corpus/`):
+perguntas diretas, paráfrases, sem acento, seguimentos de conversa, troca de
+assunto, fora do escopo, quase-acertos ("tem curso de Medicina?"), dados
+pessoais, documento vencido e isolamento entre instituições.
+
+O runner usa o caminho real: ingestão (`extract_txt`, `chunk_document`,
+`group_document_children`), texto do embedding, modelo e5 do cache local,
+`retrieve_for_turn`/`_retrieve_docs` (filtro, busca lexical, fusão, validação,
+parents) e a montagem do prompt. Só o PGVector é trocado por vetores em
+memória com a mesma distância coseno. Nada é enviado à Groq; os tokens do
+prompt são estimados (~3,5 caracteres por token).
+
+```bash
+# Sem busca lexical (SQLite em memória):
+python scripts/eval_retrieval.py
+# Com busca lexical, num PostgreSQL LOCAL e descartável (o script recusa outros hosts):
+python scripts/eval_retrieval.py --database-url postgresql://postgres@localhost:5432/echomind_eval
+```
+
+Ele cria as tabelas e a configuração `pt_unaccent` nesse banco, nunca lê o
+`.env` e grava `evals/retrieval_eval_report.json` com métricas por caso e por
+categoria. Os embeddings ficam em cache em `~/.cache/echomind_eval`.
+
+Resultado de cada etapa do Bloco 3 (com busca lexical; "fora do escopo vazio" é
+a fração de perguntas sem resposta na base que não receberam nenhuma fonte):
+
+| Etapa | Casos ok | Acerto da fonte (dentro do escopo) | Precisão | Fora do escopo vazio | Chamadas à Groq | Tokens de prompt (média) |
+|---|---|---|---|---|---|---|
+| Antes (threshold 0.45, histórico sempre junto) | 72,5% | 97,0% | 55,6% | 0% | 100% | ~1.420 |
+| Item 4: filtro distância + termos | 86,8% | 90,9% | 80,1% | 68% | 100% | ~970 |
+| Item 5: histórico só em seguimentos, OR + unaccent | 87,9% | 92,4% | 75,3% | 68% | 100% | ~1.070 |
+| Item 6: separadores e cabeçalho do embedding | 87,9% | 93,9% | 77,3% | 64% | 100% | ~1.050 |
+| Tokens: atalhos sem LLM, histórico enxuto, teto de contexto | 87,9% | 93,9% | 77,3% | 64% | 79% | ~930 |
+
+A perda de acerto no item 4 vem de paráfrases sem nenhuma palavra em comum com
+a fonte ("Se eu faltar muito eu reprovo?"), cuja distância cai na mesma faixa
+das perguntas fora do escopo. É a troca escolhida: menos respostas apoiadas em
+fontes erradas e menos tokens por pergunta.
+
 ### Calibração do threshold
 
-O default de `SIMILARITY_THRESHOLD` permanece em `0.45`. A calibração executa
-o modelo local `intfloat/multilingual-e5-small` sobre o corpus sintético e usa
-14 casos para calibração e 6 como holdout. O sweep de `0.05` a `0.50`, em passos
-de `0.01`, não encontrou um limiar que preserve simultaneamente recall mínimo e
-recusa correta; portanto, a alteração anterior para `0.35` não foi confirmada.
-O relatório completo está em
-`evals/threshold_calibration_report.json`. O algoritmo, modelo,
-top-K e filtro de validade permanecem fixos durante a comparação.
+O default de `SIMILARITY_THRESHOLD` é `0.12`, com uma segunda faixa até
+`LEXICAL_CONFIRMED_DISTANCE_THRESHOLD=0.17` em que a fonte só é aceita se
+contiver ao menos `LEXICAL_MIN_COVERAGE=0.4` dos termos de conteúdo da pergunta
+(sem acento, sem stopwords; `app/lexical_overlap.py`). Fontes mais de
+`RELEVANCE_DISTANCE_MARGIN=0.03` atrás da melhor aprovada também saem.
+
+O antigo `0.45` deixava passar 100% das perguntas fora do escopo. Um threshold
+único entre `0.12` e `0.14` não serve no corpus realista do eval de recuperação
+(ver abaixo): com o e5-small as distâncias dentro do escopo (0,07–0,18) e fora
+dele (0,13–0,25) se sobrepõem, e o recall cairia para 32–65%. A combinação
+distância + termos foi a que melhor equilibrou recall e recusa no eval. O
+prefixo "Não tenho certeza…" (`UNCERTAIN_DISTANCE_THRESHOLD`) foi removido: ele
+podia anteceder e contradizer a recusa do modelo, e a variável não é mais lida.
+
+O sweep antigo sobre o corpus sintético (`evals/threshold_calibration_report.json`,
+frases de uma linha) continua reproduzível, mas não representa chunks reais.
 
 Para reproduzir a decisão:
 
@@ -326,3 +386,43 @@ lotes. Cada lote usa uma transação e executa a retenção uma vez por tenant. 
 o banco estiver indisponível ou a fila atingir o limite, a operação principal
 continua normalmente; métricas operacionais podem ser descartadas até a
 capacidade local se recuperar.
+
+
+## Consumo de tokens da Groq
+
+O plano gratuito do `openai/gpt-oss-120b` na Groq permite 200 mil tokens por
+dia (e 8 mil por minuto); prompt, raciocínio e resposta contam. Cada resposta
+gasta o prompt de sistema com a ficha da instituição (~450 tokens), as fontes
+recuperadas (até ~1.700), o histórico em seguimentos, a pergunta e a geração
+(até `GROQ_MAX_TOKENS`, incluindo o raciocínio). Antes destas mudanças a média
+estimada era ~1.420 tokens de prompt por pergunta, ou cerca de 115 respostas
+por dia contando ~300 tokens de geração.
+
+O que o backend faz agora:
+
+- **Sem chamada à Groq** em cumprimentos/agradecimentos (resposta pronta) e
+  quando nenhuma fonte passou no filtro e a pergunta não tem relação com a
+  ficha da instituição (recusa padrão, com o encaminhamento oferecido). No
+  eval, 21% das perguntas deixaram de chamar o LLM.
+- **Prompt menor**: filtro de relevância (menos fontes), teto de
+  `RAG_MAX_CONTEXT_CHARS` para as fontes, histórico só em perguntas de
+  seguimento, com até `CHAT_PROMPT_HISTORY_MESSAGES` mensagens de até
+  `CHAT_PROMPT_HISTORY_CHARS` caracteres.
+- **Orçamento diário** (`app/llm_budget.py`): soma o total de tokens que a Groq
+  informa em cada resposta (ou uma estimativa, se o stream cair). A partir de
+  `GROQ_ECONOMY_THRESHOLD` (80%) entra em modo econômico: sem histórico, no
+  máximo `ECONOMY_TOP_K_DOCS` fontes e `GROQ_ECONOMY_MAX_TOKENS` de resposta.
+  Quando a chamada estimada não cabe no saldo, o chat responde "O assistente
+  atingiu o limite de uso por agora..." sem chamar a Groq e oferece o
+  encaminhamento da pergunta. O contador zera à meia-noite UTC e fica na
+  memória do processo (um worker no deploy); depois de um restart ele recomeça.
+- **429 da Groq**: em vez de erro, o chat dá o mesmo aviso e pausa novas
+  chamadas pelo `retry-after` informado (ou 60 s). `GROQ_MAX_RETRIES=1` evita
+  repetir pedidos que vão falhar de novo.
+- O evento de log `rag.llm-usage` registra os tokens de cada resposta e o
+  total do dia; `rag.llm-skipped` registra cada atalho sem LLM.
+
+Pelas estimativas do eval (~930 tokens de prompt em média, 79% das perguntas
+chamando a Groq e ~300 tokens de geração), a mesma cota diária passa a cobrir
+cerca de 170 respostas, contra ~115 antes. Os números reais dependem das
+perguntas dos visitantes; acompanhe `rag.llm-usage` nos logs.

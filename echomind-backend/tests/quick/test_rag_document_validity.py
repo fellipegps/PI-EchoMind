@@ -122,6 +122,10 @@ async def test_overfetch_filters_expired_then_restores_ranking_and_top_k(
     rag_engine_module,
 ) -> None:
     monkeypatch.setattr(rag_engine_module, "TOP_K_DOCS", 3)
+    # Ordenação e validade, isoladas do filtro de relevância (testado à parte).
+    monkeypatch.setattr(rag_engine_module, "SIMILARITY_THRESHOLD", 0.45)
+    monkeypatch.setattr(rag_engine_module, "LEXICAL_CONFIRMED_DISTANCE_THRESHOLD", 0.45)
+    monkeypatch.setattr(rag_engine_module, "RELEVANCE_DISTANCE_MARGIN", 1.0)
     results = [
         (_retrieved("expirado-1", valid_until="2026-08-20"), 0.01),
         (_retrieved("expirado-2", valid_until="2026-08-21"), 0.02),
@@ -146,14 +150,19 @@ async def test_overfetch_filters_expired_then_restores_ranking_and_top_k(
         "terceiro",
     ]
     assert nearest_distance == 0.10
-    assert rag_engine_module.SIMILARITY_THRESHOLD == 0.45
 
 
 @pytest.mark.asyncio
 async def test_faq_ignores_validity_and_legacy_event_is_filtered(
     monkeypatch,
     rag_engine_module,
+    db,
 ) -> None:
+    from app.database import Faq
+
+    # So FAQs que ainda existem no banco podem responder no chat.
+    db.add(Faq(id="faq-1", tenant_id="tenant-a", question="Pergunta?", answer="Resposta."))
+    db.flush()
     results = [
         (_retrieved("doc-expirado", valid_until="2020-01-01"), 0.05),
         (
@@ -226,7 +235,7 @@ async def test_retrieval_keeps_tenant_collection_and_source_metadata(
         tenant_id: _FakeVectorStore(
             [(_retrieved(f"fonte-{tenant_id}", tenant_id=tenant_id), distance)]
         )
-        for tenant_id, distance in (("tenant-a", 0.11), ("tenant-b", 0.22))
+        for tenant_id, distance in (("tenant-a", 0.11), ("tenant-b", 0.09))
     }
     requested_tenants: list[str] = []
 
@@ -252,4 +261,4 @@ async def test_retrieval_keeps_tenant_collection_and_source_metadata(
     assert [doc.metadata["tenant_id"] for doc in docs_b] == ["tenant-b"]
     assert [doc.metadata["source_id"] for doc in docs_a] == ["fonte-tenant-a"]
     assert [doc.metadata["source_id"] for doc in docs_b] == ["fonte-tenant-b"]
-    assert (distance_a, distance_b) == (0.11, 0.22)
+    assert (distance_a, distance_b) == (0.11, 0.09)

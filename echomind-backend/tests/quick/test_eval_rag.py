@@ -101,7 +101,7 @@ def test_runner_is_deterministic_with_controlled_clock_and_does_not_use_network(
 
     assert first == second
     assert first["mode"] == "offline-executable-deterministic-pipeline"
-    assert first["report_version"] == 2
+    assert first["report_version"] == 3
     assert len(first["dataset_sha256"]) == 64
     assert len(first["corpus_sha256"]) == 64
     assert first["case_count"] == 20
@@ -110,7 +110,7 @@ def test_runner_is_deterministic_with_controlled_clock_and_does_not_use_network(
         "source_precision": 1.0,
     }
     assert first["metrics"]["generation"]["correct_refusal"] == 1.0
-    assert first["metrics"]["source"]["citation_presence"] == 1.0
+    assert first["metrics"]["source"]["citation_absence"] == 1.0
     assert first["metrics"]["latency_ms"] == {
         "retrieval_mean": 1.0,
         "retrieval_p95": 1.0,
@@ -120,3 +120,26 @@ def test_runner_is_deterministic_with_controlled_clock_and_does_not_use_network(
     assert {case["tenant_id"] for case in first["cases"]} == {"tenant-alfa", "tenant-beta"}
     assert all(case["generation"]["answer"] for case in first["cases"])
     assert all(case["failure_reasons"] == [] for case in first["cases"])
+    assert all(not case["source"]["citation_leaked"] for case in first["cases"])
+
+
+def test_citation_in_answer_is_reported_as_leak(monkeypatch: pytest.MonkeyPatch) -> None:
+    """O chat não deve citar a fonte; resposta com rótulo ou 【...】 conta como falha."""
+    from scripts import eval_rag
+
+    dataset = load_dataset(DATASET)
+    case = next(case for case in dataset["cases"] if case["expected"]["citation_labels"])
+    label = case["expected"]["citation_labels"][0]
+    original_generate = eval_rag.generate
+    monkeypatch.setattr(
+        eval_rag, "generate",
+        lambda question, retrieved: f"{original_generate(question, retrieved)} Fonte: {label}.",
+    )
+
+    report = evaluate({**dataset, "cases": [case]}, clock=_fixed_clock())
+
+    assert report["metrics"]["source"]["citation_absence"] == 0.0
+    assert report["cases"][0]["source"]["citation_leaked"] is True
+    assert "citation_leak" in report["cases"][0]["failure_reasons"]
+    assert eval_rag._has_source_citation("Resposta 【arquivo.txt】.", []) is True
+    assert eval_rag._has_source_citation("Resposta limpa.", [label]) is False

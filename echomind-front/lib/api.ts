@@ -568,6 +568,22 @@ export const documentApi = {
 
   delete: (id: string) =>
     request<void>(`/documents/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /** Baixa o arquivo original, byte a byte, como foi enviado. */
+  downloadOriginal: async (id: string): Promise<Blob> => {
+    const res = await fetchWithSession(
+      apiUrl(`/documents/${encodeURIComponent(id)}/download`),
+      { method: "GET", cache: "no-store" },
+    );
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new Error(apiErrorMessage(
+        body,
+        res.status >= 500 ? SERVER_ERROR_MESSAGE : CLIENT_ERROR_MESSAGE,
+      ));
+    }
+    return res.blob();
+  },
 };
 
 // ══════════════════════════════════════════════════════════════════════════════

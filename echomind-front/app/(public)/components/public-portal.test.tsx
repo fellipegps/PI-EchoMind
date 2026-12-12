@@ -274,6 +274,27 @@ describe("PublicPortal", () => {
     expect(portal.closest("div")).not.toHaveTextContent("**");
   });
 
+  it("transforma endereços da resposta em links que abrem em nova aba", async () => {
+    const user = userEvent.setup();
+    const edital = "https://www.ovg.org.br/site/wp-content/uploads/2026/06/PROBEM-Edital-01-2026-Processo-Seletivo-2026-2-retificado.pdf";
+    apiMocks.streamPublicChat.mockImplementation(async (_question, _publicSlug, onToken, onDone) => {
+      onToken(`Confira o edital: ${edital}. Ou veja o [site](https://teste.local) e \`https://codigo.local\`.`);
+      onDone();
+    });
+    render(<PublicPortal publicSlug="unievangelica-anapolis" />);
+
+    await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
+    await user.type(screen.getByLabelText("Digite sua pergunta"), "Onde está o edital?");
+    await user.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+
+    const link = await screen.findByRole("link", { name: edital });
+    expect(link).toHaveAttribute("href", edital);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByRole("link", { name: "site" })).toHaveAttribute("href", "https://teste.local");
+    expect(screen.queryByRole("link", { name: "https://codigo.local" })).toBeNull();
+  });
+
   it("bloqueia o chat e não consulta APIs quando o link não possui slug", () => {
     render(<PublicPortal />);
 

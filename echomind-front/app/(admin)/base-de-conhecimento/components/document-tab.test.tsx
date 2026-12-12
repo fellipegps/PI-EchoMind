@@ -8,6 +8,7 @@ const documentApiMock = vi.hoisted(() => ({
   list: vi.fn(),
   upload: vi.fn(),
   delete: vi.fn(),
+  downloadOriginal: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -106,6 +107,7 @@ describe("DocumentTab", () => {
     documentApiMock.uploadLimits.mockReset().mockResolvedValue({ max_document_size_bytes: 10 * 1024 * 1024 });
     documentApiMock.upload.mockReset();
     documentApiMock.delete.mockReset();
+    documentApiMock.downloadOriginal.mockReset();
   });
 
   afterEach(() => {
@@ -746,6 +748,53 @@ describe("DocumentTab", () => {
     expect(await screen.findByText("new-pending.pdf")).toBeInTheDocument();
     expect(screen.queryByRole("form")).not.toBeInTheDocument();
     expect(documentApiMock.list).toHaveBeenCalledTimes(1);
+  });
+
+  it("baixa o arquivo original ao clicar no nome, com sublinhado no hover", async () => {
+    const user = userEvent.setup();
+    const document = makeDocument("ready", "regulamento");
+    const blob = new Blob(["%PDF original"], { type: "application/pdf" });
+    documentApiMock.downloadOriginal.mockResolvedValueOnce(blob);
+    const createObjectURL = vi.fn(() => "blob:original");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    await renderLoaded([document]);
+
+    const nameButton = screen.getByRole("button", { name: `Baixar ${document.filename}` });
+    expect(nameButton).toHaveClass("hover:underline");
+    await user.click(nameButton);
+
+    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1));
+    const anchor = clickSpy.mock.contexts[0] as HTMLAnchorElement;
+    expect(documentApiMock.downloadOriginal).toHaveBeenCalledWith(document.id);
+    expect(createObjectURL).toHaveBeenCalledWith(blob);
+    expect(anchor.download).toBe(document.filename);
+    expect(anchor.href).toBe("blob:original");
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:original"));
+    clickSpy.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it("mostra erro seguro quando o original não pode ser baixado", async () => {
+    const user = userEvent.setup();
+    const document = makeDocument("ready", "antigo");
+    documentApiMock.downloadOriginal
+      .mockRejectedValueOnce(new Error("Arquivo original indisponível. Envie o documento novamente."))
+      .mockRejectedValueOnce(new Error("segredo interno"));
+    await renderLoaded([document]);
+
+    const nameButton = screen.getByRole("button", { name: `Baixar ${document.filename}` });
+    await user.click(nameButton);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Arquivo original indisponível. Envie o documento novamente."
+    );
+
+    await user.click(nameButton);
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível baixar o documento.");
+    });
+    expect(screen.getByRole("alert")).not.toHaveTextContent("segredo interno");
   });
 
 });

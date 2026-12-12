@@ -187,3 +187,72 @@ def test_fts_expression_indexes_only_use_immutable_concatenation() -> None:
 
     assert "concat_ws" not in migration
     assert migration.count("CREATE INDEX ix_") == 4
+
+
+# ─── Filtro de relevância (Bloco 3, item 4) ──────────────────────────────────
+
+def _scored(source_id: str, content: str, distance: float):
+    from langchain_core.documents import Document
+
+    return Document(page_content=content, metadata={"source_id": source_id, "source_type": "faq"}), distance
+
+
+def test_relevance_filter_accepts_close_vectors_without_lexical_evidence(monkeypatch):
+    from app import rag_engine
+
+    monkeypatch.setattr(rag_engine, "SIMILARITY_THRESHOLD", 0.12)
+    monkeypatch.setattr(rag_engine, "LEXICAL_CONFIRMED_DISTANCE_THRESHOLD", 0.17)
+    monkeypatch.setattr(rag_engine, "RELEVANCE_DISTANCE_MARGIN", 1.0)
+    approved = rag_engine._relevant_vector_candidates(
+        "Se eu faltar muito eu reprovo?",
+        [_scored("perto", "Frequência mínima de 75%.", 0.10)],
+    )
+    assert [doc.metadata["source_id"] for doc, _ in approved] == ["perto"]
+
+
+def test_relevance_filter_requires_terms_in_the_intermediate_band(monkeypatch):
+    from app import rag_engine
+
+    monkeypatch.setattr(rag_engine, "SIMILARITY_THRESHOLD", 0.12)
+    monkeypatch.setattr(rag_engine, "LEXICAL_CONFIRMED_DISTANCE_THRESHOLD", 0.17)
+    monkeypatch.setattr(rag_engine, "LEXICAL_MIN_COVERAGE", 0.4)
+    monkeypatch.setattr(rag_engine, "RELEVANCE_DISTANCE_MARGIN", 1.0)
+    approved = rag_engine._relevant_vector_candidates(
+        "horario da biblioteca no sabado",
+        [
+            _scored("com-termos", "A Biblioteca abre aos sábados das 8h às 12h.", 0.15),
+            _scored("sem-termos", "A Copa do Mundo tem 32 seleções.", 0.15),
+            _scored("longe", "Biblioteca aos sábados.", 0.20),
+        ],
+    )
+    assert [doc.metadata["source_id"] for doc, _ in approved] == ["com-termos"]
+
+
+def test_relevance_filter_drops_sources_far_from_the_best(monkeypatch):
+    from app import rag_engine
+
+    monkeypatch.setattr(rag_engine, "SIMILARITY_THRESHOLD", 0.12)
+    monkeypatch.setattr(rag_engine, "LEXICAL_CONFIRMED_DISTANCE_THRESHOLD", 0.17)
+    monkeypatch.setattr(rag_engine, "RELEVANCE_DISTANCE_MARGIN", 0.03)
+    approved = rag_engine._relevant_vector_candidates(
+        "prazo",
+        [_scored("melhor", "x", 0.07), _scored("perto", "x", 0.09), _scored("distante", "x", 0.115)],
+    )
+    assert [doc.metadata["source_id"] for doc, _ in approved] == ["melhor", "perto"]
+
+
+def test_lexical_coverage_ignores_accents_case_and_stopwords():
+    from app.lexical_overlap import content_terms, lexical_coverage
+
+    assert content_terms("Qual o prazo da matrícula?") == content_terms("prazo matricula")
+    assert lexical_coverage("matricula no sabado", "Matrículas aos sábados") == 1.0
+    assert lexical_coverage("quem ganhou a copa", "Regulamento de matrícula") == 0.0
+    assert lexical_coverage("qual o de", "qualquer texto") == 0.0
+
+
+def test_or_tsquery_text_only_sends_words_joined_by_or():
+    from app.text_search import or_tsquery_text
+
+    assert or_tsquery_text("Prazo da matrícula?") == "prazo | da | matrícula"
+    assert or_tsquery_text("a & b | !c <-> 'd'") == ""
+    assert or_tsquery_text("x' | (drop) & y2") == "drop | y2"

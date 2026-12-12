@@ -128,10 +128,13 @@ class _NonClosingSession:
 
 def test_child_retrieval_expands_parent_deduplicates_and_preserves_tenant_validity(db) -> None:
     from app import rag_engine
-    from app.database import DocumentChunk
+    from app.database import DocumentChunk, Faq
     from app.document_repository import list_document_parents, replace_document_chunks
 
     today = date(2026, 9, 1)
+    # FAQ sem registro no banco e vetor residual de exclusao e e descartada.
+    db.add(Faq(id="faq-a", tenant_id="tenant-a", question="Pergunta?", answer="FAQ preservada"))
+    db.flush()
     document = _stored_document(
         db,
         document_id="doc-parent-b",
