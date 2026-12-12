@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type ComponentProps } from "react";
+import Markdown from "react-markdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,7 +17,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/page-container";
 import { streamChat } from "@/lib/api";
-import { splitTextLinks } from "@/lib/chat-links";
+import { remarkLinkifyUrls } from "@/lib/chat-links";
 import { supabase } from "@/lib/supabase";
 
 interface Message {
@@ -31,14 +32,25 @@ const userFriendlyError = (err: Error) => {
   return err.message;
 };
 
-function LinkifiedText({ text }: { text: string }) {
-  return splitTextLinks(text).map((part, index) =>
-    part.type === "link" ? (
-      <a key={index} href={part.href} target="_blank" rel="noopener noreferrer"
-        className="text-primary underline underline-offset-4">
-        {part.value}
-      </a>
-    ) : part.value,
+const remarkPlugins = [remarkLinkifyUrls];
+const allowedElements = ["p", "strong", "em", "a", "br", "ul", "ol", "li", "code", "pre", "blockquote"];
+const markdownComponents = {
+  a: ({ children, href }: ComponentProps<"a">) => (
+    <a href={href} target="_blank" rel="noopener noreferrer"
+      className="text-primary underline underline-offset-4">
+      {children}
+    </a>
+  ),
+};
+
+// Mesma renderização do chat público: Markdown seguro (sem HTML bruto), para que
+// **negrito**, listas e links apareçam formatados também no chat de teste.
+function AssistantMarkdown({ text }: { text: string }) {
+  return (
+    <div className="space-y-2 whitespace-normal [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li+li]:mt-1 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-sm [&_pre]:bg-background [&_pre]:p-3 [&_code]:font-mono [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground">
+      <Markdown components={markdownComponents} remarkPlugins={remarkPlugins} skipHtml
+        allowedElements={allowedElements} unwrapDisallowed>{text}</Markdown>
+    </div>
   );
 }
 
@@ -194,7 +206,7 @@ export default function ChatbotTest() {
                     }`}
                 >
                   <span className="sr-only">{msg.role === "user" ? "Você: " : "Agente: "}</span>
-                  {msg.role === "assistant" ? <LinkifiedText text={msg.content} /> : msg.content}
+                  {msg.role === "assistant" ? <AssistantMarkdown text={msg.content} /> : msg.content}
                   {isStreaming && i === messages.length - 1 && (
                     <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-current align-middle motion-reduce:animate-none" />
                   )}

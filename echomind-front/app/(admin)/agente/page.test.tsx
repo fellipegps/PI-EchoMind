@@ -53,18 +53,21 @@ describe("Agente administrativo — contrato DS-15", () => {
     expect(screen.getByLabelText("Mensagem para o agente")).toBeEnabled();
   });
 
-  it("mantém HTML/Markdown literais, conversa no resize e limpeza somente local", async () => {
+  it("renderiza Markdown sem HTML bruto, conversa no resize e limpeza somente local", async () => {
     const user = userEvent.setup();
     render(<ChatbotTest />);
     await user.type(screen.getByLabelText("Mensagem para o agente"), "Teste{Enter}");
     const [, , token, done] = mocks.streamChat.mock.calls[0];
-    const text = '<img src=x onerror=alert(1)>\n**texto** ' + "SemEspacos".repeat(100);
+    const longWord = "SemEspacos".repeat(100);
+    const text = '<img src=x onerror=alert(1)>\n\n**texto** ' + longWord;
     act(() => { token(text); done(); });
     const log = screen.getByRole("log");
-    expect(log.textContent).toContain(text);
-    expect(log.querySelector("img, strong, script")).toBeNull();
+    expect(log.querySelector("strong")).toHaveTextContent("texto");
+    expect(log.textContent).not.toContain("**");
+    expect(log.textContent).toContain(longWord);
+    expect(log.querySelector("img, script")).toBeNull();
     act(() => window.dispatchEvent(new Event("resize")));
-    expect(log.textContent).toContain(text);
+    expect(log.querySelector("strong")).toHaveTextContent("texto");
     await user.click(screen.getByRole("button", { name: "Limpar" }));
     expect(log).toHaveTextContent("Nenhuma mensagem enviada ainda.");
     expect(mocks.streamChat).toHaveBeenCalledTimes(1);
