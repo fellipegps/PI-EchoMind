@@ -74,14 +74,14 @@ describe("Guia visual público", () => {
     expect(screen.getByRole("button", { name: "Abrir bloco pelo mapa" })).toBeInTheDocument();
   });
 
-  it("exibe os doze destinos do campus legado e pesquisa pelo número do laboratório", async () => {
+  it("exibe os quinze destinos do campus legado e pesquisa pelo número do laboratório", async () => {
     const anapolis = { ...campusData.campuses[0], center_lat: -16.294, center_lng: -48.944 };
     mocks.publicMap.mockResolvedValue({ campuses: [anapolis], buildings: [], spaces: [], landmarks: [] });
     const user = userEvent.setup();
     render(<PublicCampusNavigator directoryTarget={directoryTarget} publicSlug="unievangelica" />);
 
-    await screen.findByText("12 destinos");
-    expect(screen.getAllByRole("link", { name: /^Ver ficha de / })).toHaveLength(12);
+    await screen.findByText("15 destinos");
+    expect(screen.getAllByRole("link", { name: /^Ver ficha de / })).toHaveLength(15);
     await user.type(screen.getByRole("searchbox", { name: "Buscar no campus" }), "laboratorio 12");
     expect(screen.getByText("1 destino")).toBeVisible();
     expect(screen.getAllByRole("link", { name: /^Ver ficha de / })).toHaveLength(1);

@@ -15,7 +15,9 @@ from .database import Campus, CampusBuilding, CampusSpace
 
 CATALOG = json.loads(Path(__file__).with_name("anapolis_catalog.json").read_text(encoding="utf-8"))
 ALIASES = {
-    "biblioteca": {"bloco b1", "biblioteca central"},
+    "biblioteca": {"bloco b1 · biblioteca central", "biblioteca central"},
+    "clinica-odontologica": {"clinica odontologica"},
+    "praca-alimentacao": {"praca de alimentacao"},
     "bloco-g": {"bloco g"},
     "ginasio": {"ginasio"},
 }

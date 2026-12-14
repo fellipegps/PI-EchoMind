@@ -178,6 +178,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       entryLabel.hidden = true;
       pins.forEach((pin) => pin.setAttribute('aria-pressed', 'false'));
       selectInView(undefined);
+      if (view === '3d') resetStreetControl();
       if (restoreFocus && previous) {
         const pin = pins.get(previous.id);
         const focusTarget = pin.style.visibility === 'hidden'
@@ -185,6 +186,10 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
           : pin;
         focusTarget.focus({preventScroll: true});
       }
+    }
+
+    function resetStreetControl() {
+      get('street-control').querySelector('button').setAttribute('aria-pressed', 'false');
     }
 
     get('map-detail-close').addEventListener('click', () => resetSelection(true));
@@ -199,6 +204,11 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
         case 'left': scene?.rotate(-30); break;
         case 'right': scene?.rotate(30); break;
         case 'reset': resetSelection(false); break;
+        case 'street': {
+          const low = scene?.street?.();
+          get('street-control').querySelector('button').setAttribute('aria-pressed', String(Boolean(low)));
+          break;
+        }
       }
     });
 
@@ -237,6 +247,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       get('map').hidden = showingSatellite;
       satelliteElement.hidden = !showingSatellite;
       get('rotate-control').hidden = showingSatellite;
+      get('street-control').hidden = showingSatellite;
       compass.disabled = !scene;
       compass.hidden = showingSatellite;
       credit.hidden = !showingSatellite || !satelliteTiles;

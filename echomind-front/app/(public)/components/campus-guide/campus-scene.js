@@ -24,15 +24,19 @@ function createRenderer() {
 
 export function createDetailedCampus({element, buildings, context, destinations, origin, markers, onSelect, onBearing}) {
   const renderer = createRenderer();
-  const {scene, models, pickMeshes, accessRing, campusPosition} = createCampusModel({buildings, context, destinations, origin});
+  const {scene, models, pickMeshes, blockers, accessRing, heightAt, campusPosition} =
+    createCampusModel({buildings, context, destinations, origin});
+  const extent = new THREE.Box3();
+  for (const mesh of pickMeshes) extent.expandByObject(mesh);
+  // Um modelo sem destinos ainda vinculados enquadra a origem do campus.
+  if (extent.isEmpty()) extent.setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(120, 10, 120));
+  const overviewTarget = extent.getCenter(new THREE.Vector3()).setY(3);
   const overviewRight = north.clone().cross(overviewDirection).normalize();
   const overviewUp = overviewDirection.clone().cross(overviewRight);
   const campusCorners = buildings.features.filter(({properties}) => properties.kind === 'destination')
     .flatMap(({geometry, properties}) => geometry.coordinates[0].slice(0, -1)
-      .flatMap((point) => [campusPosition(point), campusPosition(point, properties.heightMeters + 3)]));
-  const extent = new THREE.Box3().setFromPoints(campusCorners);
-  const overviewTarget = extent.getCenter(new THREE.Vector3()).setY(3);
-  campusCorners.forEach((point) => point.sub(overviewTarget));
+      .flatMap((point) => [campusPosition(point), campusPosition(point, properties.heightMeters + 3)]))
+    .map((point) => point.sub(overviewTarget));
   const canvas = renderer.domElement;
   canvas.className = 'campus-canvas';
   canvas.setAttribute('aria-hidden', 'true');
@@ -54,12 +58,14 @@ export function createDetailedCampus({element, buildings, context, destinations,
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const raycaster = new THREE.Raycaster();
+  const lineOfSight = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let width = 1;
   let height = 1;
   let frame = 0;
   let flight;
   let active;
+  let low = false;
 
   function overview() {
     const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
@@ -72,7 +78,7 @@ export function createDetailedCampus({element, buildings, context, destinations,
     return {target: overviewTarget, position: overviewTarget.clone().addScaledVector(overviewDirection, distance)};
   }
 
-  function facade(destination) {
+  function facade(destination, lowView) {
     const model = models.get(destination.id);
     const center = campusPosition(destination.labelCoordinates, model.height * .38);
     const direction = (model.entrance?.outward ?? overviewDirection).clone();
@@ -85,11 +91,41 @@ export function createDetailedCampus({element, buildings, context, destinations,
     }
     const bounds = new THREE.Box3().setFromObject(model.body);
     const size = bounds.getSize(new THREE.Vector3());
-    const distance = Math.max(size.x, size.z) * 1.24 * Math.max(1, .82 / camera.aspect);
-    direction.applyAxisAngle(north, .43);
-    const position = target.clone().addScaledVector(direction, Math.max(46, distance));
-    position.y = Math.max(24, distance * .48);
+    if (lowView && model.entrance) {
+      // A altura da entrada é a do chão dela (as do platô ficam um andar acima da rua).
+      const floor = model.entrance.position.y;
+      const start = model.entrance.position.clone().setY(floor + 2.8);
+      const desired = THREE.MathUtils.clamp(Math.max(size.x, size.z) * .83, 24, 44);
+      let chosen = null;
+      for (const angle of [.27, -.27, .53, -.53, .80, -.80, 1.04, -1.04, 0]) {
+        const heading = direction.clone().applyAxisAngle(north, angle);
+        lineOfSight.set(start, heading);
+        const obstruction = lineOfSight.intersectObjects(blockers, false).find(({object}) => object !== model.body);
+        const distance = Math.min(desired, (obstruction?.distance ?? Infinity) - 2.4);
+        if (!chosen || distance > chosen.distance) chosen = {heading, distance};
+        if (distance === desired) break;
+      }
+      return {target: start.clone().setY(floor + 2.3), position: start.clone().addScaledVector(chosen.heading, Math.max(12, chosen.distance))};
+    }
+    const distance = (lowView ? Math.max(size.x, size.z) * .88 : Math.max(size.x, size.z) * 1.24)
+      * Math.max(1, .82 / camera.aspect);
+    direction.applyAxisAngle(north, lowView ? .23 : .43);
+    const position = target.clone().addScaledVector(direction, Math.max(lowView ? 28 : 46, distance));
+    position.y = lowView ? 5.1 : Math.max(24, distance * .48);
     return {target, position};
+  }
+
+  function eyeLevel() {
+    const target = controls.target.clone();
+    target.y = 1.5;
+    const horizontal = camera.position.clone().sub(controls.target);
+    horizontal.y = 0;
+    horizontal.normalize();
+    const anchor = (active && models.has(active.id) ? active : null) ?? destinations.filter(({id}) => models.has(id)).reduce((nearest, destination) => {
+      const distance = (item) => campusPosition(item.labelCoordinates).distanceToSquared(controls.target);
+      return !nearest || distance(destination) < distance(nearest) ? destination : nearest;
+    }, undefined);
+    return anchor ? facade(anchor, true) : {target, position: target.clone().addScaledVector(horizontal, 70).setY(2.8)};
   }
 
   function requestRender() {
@@ -111,7 +147,8 @@ export function createDetailedCampus({element, buildings, context, destinations,
 
   function placeMarkers() {
     positionMarkers(markers, (coordinates, elevation) => {
-      const point = campusPosition(coordinates, elevation).project(camera);
+      // Marcadores rentes ao chão (entrada, localização) sobem junto com o platô do A e do B1.
+      const point = campusPosition(coordinates, elevation || heightAt(campusPosition(coordinates))).project(camera);
       if (point.z > 1 || point.z < -1) return null;
       return {x: (point.x + 1) * width / 2, y: (1 - point.y) * height / 2};
     }, width, height);
@@ -197,16 +234,21 @@ export function createDetailedCampus({element, buildings, context, destinations,
       controls.dispose();
       const geometries = new Set();
       const materials = new Set();
+      const textures = new Set();
       scene.traverse((node) => {
         if (node.geometry) geometries.add(node.geometry);
         if (node.material) {
-          for (const material of [node.material].flat()) materials.add(material);
+          for (const material of [node.material].flat()) {
+            materials.add(material);
+            for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+          }
         }
         node.shadow?.dispose();
         if (node.isInstancedMesh) node.dispose();
       });
       geometries.forEach((geometry) => geometry.dispose());
       materials.forEach((material) => material.dispose());
+      textures.forEach((texture) => texture.dispose());
       renderer.dispose?.();
       renderer.forceContextLoss?.();
       canvas.remove();
@@ -217,14 +259,17 @@ export function createDetailedCampus({element, buildings, context, destinations,
       active = destination;
       const model = active && models.get(active.id);
       accessRing.visible = Boolean(model?.access);
-      if (accessRing.visible) accessRing.position.copy(model.access).setY(.16);
+      if (accessRing.visible) accessRing.position.copy(model.access).setY(model.access.y + .16);
       if (model) {
         model.outline.visible = true;
-        moveTo(facade(active));
+        moveTo(facade(active, low));
       } else if (active) {
+        // Destino sem volume no modelo: enquadra o rótulo dele.
+        low = false;
         const target = campusPosition(active.labelCoordinates);
         moveTo({target, position: target.clone().addScaledVector(overviewDirection, 65)});
       } else {
+        low = false;
         moveTo(overview());
       }
     },
@@ -243,6 +288,11 @@ export function createDetailedCampus({element, buildings, context, destinations,
       const offset = camera.position.clone().sub(target);
       const horizontalDistance = Math.hypot(offset.x, offset.z);
       moveTo({target, position: target.clone().add(new THREE.Vector3(0, offset.y, horizontalDistance))}, 370);
+    },
+    street() {
+      low = !low;
+      moveTo(active ? facade(active, low) : low ? eyeLevel() : overview());
+      return low;
     },
   };
 }
