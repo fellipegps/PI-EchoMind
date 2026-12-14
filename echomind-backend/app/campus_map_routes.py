@@ -64,9 +64,7 @@ def get_campus(campus_id: str, db: Session = Depends(get_db),
 
 @router_campuses.post("/{campus_id}/model-defaults", status_code=204)
 def prepare_model_defaults(campus_id: str, db: Session = Depends(get_db), tenant_id: str = Depends(_tenant_id)):
-    config = crud.get_config(db, tenant_id)
-    if config:
-        _call(prepare_anapolis, db, tenant_id, campus_id, config.public_slug, config.company_name or "")
+    _call(prepare_anapolis, db, tenant_id, campus_id)
 
 
 @router_campuses.get("/{campus_id}/buildings", response_model=list[BuildingResponse])

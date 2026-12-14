@@ -124,7 +124,25 @@ async def test_greeting_is_answered_without_retrieval_or_llm(rag, monkeypatch):
     llm = _LLM()
     engine = _engine(rag, llm)
     assert (await _ask(engine, "Oi, tudo bem?")).startswith("Olá! Sou o assistente de Faculdade Teste")
-    assert engine.last_had_docs and llm.calls == []
+    assert engine.last_had_docs and engine.last_was_small_talk and llm.calls == []
+
+
+@pytest.mark.parametrize("greeting", ["Bom dia", "Boa tarde!", "Como vai?", "Olá, como vai você?"])
+async def test_common_greetings_are_small_talk(rag, monkeypatch, greeting):
+    async def fail(*_args, **_kwargs):
+        raise AssertionError("não deveria buscar")
+
+    monkeypatch.setattr(rag, "_retrieve_docs", fail)
+    engine = _engine(rag, _LLM())
+    assert (await _ask(engine, greeting)).startswith("Olá! Sou o assistente")
+    assert engine.last_was_small_talk
+
+
+async def test_real_question_is_not_small_talk(rag, monkeypatch):
+    _retrieving(monkeypatch, rag, _docs("Fonte."))
+    engine = _engine(rag, _LLM("Resposta."))
+    await _ask(engine, "Como vai funcionar a matrícula?")
+    assert not engine.last_was_small_talk
 
 
 async def test_question_without_sources_gets_standard_refusal_without_llm(rag, monkeypatch):

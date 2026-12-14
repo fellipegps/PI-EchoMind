@@ -39,12 +39,14 @@ export function PublicCampusDestination({ publicSlug, destination }: {
 
   const loaded = result?.slug === publicSlug;
   const campuses = result?.map?.campuses.filter((campus) => campus.active) ?? [];
-  const campus = campuses.find((item) => campusModelKey(item, publicSlug, result?.companyName ?? "") === "anapolis");
+  const campus = campuses.find((item) => campusModelKey(item) === "anapolis");
+  // Antes da preparação do cadastro, os blocos se ligam à maquete pelo nome.
+  const legacy = !campus?.model_defaults_applied;
   const published = campus && anapolisPublishedPlaces(
-    result?.map?.buildings.filter((item) => item.active && item.campus_id === campus.id && (!campus.model_key || item.model_destination_id)) ?? [],
-    campus.model_key ? [] : result?.map?.landmarks.filter((item) => item.active && item.campus_id === campus.id) ?? [],
+    result?.map?.buildings.filter((item) => item.active && item.campus_id === campus.id && (legacy || item.model_destination_id)) ?? [],
+    legacy ? result?.map?.landmarks.filter((item) => item.active && item.campus_id === campus.id) ?? [] : [],
   ).get(destination.id);
-  const available = loaded && result.companyName !== null && campus && (!campus.model_key || published);
+  const available = loaded && result.companyName !== null && campus && (legacy || published);
   const spaces = published?.type === "building"
     ? result?.map?.spaces.filter((space) => space.active && space.campus_id === campus?.id && space.building_id === published.id)
     : undefined;
@@ -68,7 +70,7 @@ export function PublicCampusDestination({ publicSlug, destination }: {
         : <>
           <div className="space-y-2">
             <p className="flex items-center gap-2 text-sm font-medium text-primary">
-              <MapPin aria-hidden="true" className="size-4" />Campus Anápolis · Setor leste
+              <MapPin aria-hidden="true" className="size-4" />{campus.name}
             </p>
             <h1 className="text-3xl font-semibold tracking-tight">{published?.name ?? destination.name}</h1>
             <p className="text-muted-foreground">{destination.kind}</p>

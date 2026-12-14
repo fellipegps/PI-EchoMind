@@ -26,10 +26,16 @@ import styles from "./public-campus-navigator.module.css";
 
 const destinationIcons = { book: BookOpen, sport: Trophy };
 
-export function PublicCampusNavigator({ publicSlug, companyName = "", directoryTarget }: {
+const MAP_ERROR = "Não foi possível carregar o mapa do campus agora. Tente novamente mais tarde.";
+
+/** Mapa público já carregado pelo portal; `data` nulo indica falha na consulta. */
+export type PublicMapResult = { slug: string; data: PublicGeoCampus | null };
+
+export function PublicCampusNavigator({ publicSlug, directoryTarget, map }: {
   publicSlug: string;
-  companyName?: string;
   directoryTarget: HTMLElement | null;
+  /** Quando informado, o portal controla a consulta; `null` enquanto carrega. */
+  map?: PublicMapResult | null;
 }) {
   const router = useRouter();
   const [data, setData] = useState<PublicGeoCampus | null>(null);
@@ -41,7 +47,7 @@ export function PublicCampusNavigator({ publicSlug, companyName = "", directoryT
   const [unavailableModel, setUnavailableModel] = useState("");
 
   useEffect(() => {
-    if (!publicSlug) return;
+    if (!publicSlug || map !== undefined) return;
     let cancelled = false;
     void geoCampusApi.publicMap(publicSlug).then((result) => {
       if (cancelled) return;
@@ -50,17 +56,19 @@ export function PublicCampusNavigator({ publicSlug, companyName = "", directoryT
     }).catch(() => {
       if (cancelled) return;
       setData(null);
-      setError("Não foi possível carregar o mapa do campus agora. Tente novamente mais tarde.");
+      setError(MAP_ERROR);
     }).finally(() => {
       if (!cancelled) setLoadedSlug(publicSlug);
     });
     return () => { cancelled = true; };
-  }, [publicSlug]);
+  }, [publicSlug, map]);
 
-  const currentData = publicSlug && loadedSlug === publicSlug ? data : null;
+  const loaded = map === undefined ? loadedSlug : map?.slug ?? null;
+  const loadError = map === undefined ? error : map && !map.data ? MAP_ERROR : "";
+  const currentData = publicSlug && loaded === publicSlug ? (map === undefined ? data : map?.data ?? null) : null;
   const campuses = useMemo(() => currentData?.campuses.filter((item) => item.active) ?? [], [currentData]);
   const campus = campuses.find((item) => item.id === campusId)
-    ?? campuses.find((item) => campusModelKey(item, publicSlug, companyName))
+    ?? campuses.find((item) => campusModelKey(item))
     ?? campuses[0];
   const buildings = useMemo(
     () => currentData?.buildings.filter((item) => item.campus_id === campus?.id && item.active) ?? [],
@@ -74,9 +82,10 @@ export function PublicCampusNavigator({ publicSlug, companyName = "", directoryT
     () => currentData?.landmarks.filter((item) => item.campus_id === campus?.id && item.active) ?? [],
     [currentData, campus?.id]
   );
-  const modelKey = currentData && campusModelKey(campus, publicSlug, companyName);
+  const modelKey = currentData && campusModelKey(campus);
   const showAnapolisModel = modelKey === "anapolis";
-  const legacyModel = showAnapolisModel && !campus?.model_key;
+  // Antes da preparação do cadastro, os blocos se ligam à maquete pelo nome.
+  const legacyModel = showAnapolisModel && !campus?.model_defaults_applied;
   const instance = [publicSlug, campus?.id, modelKey].join(":");
   const renderModel = Boolean(modelKey) && unavailableModel !== instance;
   const onModelUnavailable = useCallback(() => setUnavailableModel(instance), [instance]);
@@ -144,9 +153,9 @@ export function PublicCampusNavigator({ publicSlug, companyName = "", directoryT
   const totalDestinations = filteredDestinations.length + filteredBuildings.length + filteredLandmarks.length;
   const linkClass = cn("inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4", mapControlFocus);
 
-  if (publicSlug && loadedSlug !== publicSlug) return <Card role="status" className="mx-4 p-6 text-sm text-muted-foreground sm:mx-6">Carregando mapa do campus…</Card>;
-  if (error && loadedSlug === publicSlug) return <Card role="alert" className="mx-4 p-6 text-sm text-destructive sm:mx-6">{error}</Card>;
-  if (!campus && !showAnapolisModel) return <Card role="status" className="mx-4 gap-2 p-6 sm:mx-6">
+  if (publicSlug && loaded !== publicSlug) return <Card role="status" className="mx-4 p-6 text-sm text-muted-foreground sm:mx-6">Carregando mapa do campus…</Card>;
+  if (loadError && loaded === publicSlug) return <Card role="alert" className="mx-4 p-6 text-sm text-destructive sm:mx-6">{loadError}</Card>;
+  if (!campus) return <Card role="status" className="mx-4 gap-2 p-6 sm:mx-6">
     <h3 className="text-lg font-semibold">Mapa do campus indisponível</h3>
     <p className="text-sm text-muted-foreground">A instituição ainda não disponibilizou um mapa para consulta.</p>
   </Card>;
@@ -154,9 +163,9 @@ export function PublicCampusNavigator({ publicSlug, companyName = "", directoryT
   const directory = (
       <aside className={styles.directory} aria-label="Destinos do campus">
         <div className={styles.searchPanel}>
-          <p className={styles.campusName}>{showAnapolisModel ? "Campus Anápolis · Setor leste" : campus?.name}</p>
+          <p className={styles.campusName}>{campus.name}</p>
           {!showAnapolisModel && <h3 className="text-base font-semibold">Reconheça os locais do campus</h3>}
-          {campus && campuses.length > 1 && <label className="grid min-w-0 gap-2 text-sm font-medium">
+          {campuses.length > 1 && <label className="grid min-w-0 gap-2 text-sm font-medium">
             <span>Campus</span>
             <MapSelect value={campus.id} onChange={(event) => { setCampusId(event.target.value); setSearch(""); setFocusRequest(null); }}>
               {campuses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}

@@ -197,6 +197,38 @@ SELECT to_tsvector('public.pt_unaccent', 'Matrícula') @@ to_tsquery('public.pt_
 SELECT indexname FROM pg_indexes WHERE indexname LIKE '%_fts_pt_unaccent';                              -- 3 linhas
 ```
 
+## Migration 0033
+
+A `0033` liga cada maquete a uma única instituição. Ela cria a tabela
+`campus_models` (chave da maquete e `tenant_id` dono) e a chave estrangeira
+`fk_campuses_model_owner`, que impede um campus de usar a maquete de outra
+instituição.
+
+Antes, o campus da UniEVANGELICA recebia a maquete `anapolis` sem `model_key`,
+pelo slug ou nome da instituição e pelas coordenadas do centro. Essa regra saiu
+do código. A migration grava `model_key = 'anapolis'` nesses campi e registra
+cada chave já usada para a instituição dona. Se outra instituição usava a mesma
+chave, o `model_key` do campus dela volta a `NULL` e o portal mostra o mapa comum.
+
+Aplique a migration antes de publicar a API e o frontend novos; sem ela o
+campus da UniEVANGELICA perde a maquete até a migration rodar. A partir de
+`echomind-backend`, com backup feito:
+
+```bash
+alembic upgrade 0033
+```
+
+Confira depois:
+
+```sql
+SELECT key, tenant_id FROM public.campus_models;                       -- uma linha por maquete
+SELECT id, tenant_id, model_key FROM public.campuses WHERE model_key IS NOT NULL;
+```
+
+O `downgrade` remove a chave estrangeira e a tabela; os `model_key` gravados ficam.
+O script `scripts/configure_campus.py` registra uma chave nova para a instituição
+do manifesto na primeira publicação e recusa uma chave que já pertence a outra.
+
 ## Frontend e autenticacao
 
 Na Vercel, produção acompanha `main`. Configure `NEXT_PUBLIC_API_URL` com a URL

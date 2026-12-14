@@ -171,12 +171,14 @@ class Host:
         # 0030 adds a defaulted flag for the campus catalog import.
         # 0031 replaces the metric trigger body and adds a unique index on config.tenant_id.
         # 0032 swaps FTS indexes to pt_unaccent; old queries still run (without the index).
+        # 0033 adds the campus model owner table and fills explicit model keys the old code already reads.
         if (previous_head, candidate_head) not in {
             ("0023", "0026"), ("0026", "0027"), ("0026", "0028"), ("0027", "0028"),
             ("0026", "0029"), ("0027", "0029"), ("0028", "0029"),
             ("0026", "0030"), ("0027", "0030"), ("0028", "0030"), ("0029", "0030"),
             ("0027", "0031"), ("0028", "0031"), ("0029", "0031"), ("0030", "0031"),
             ("0028", "0032"), ("0029", "0032"), ("0030", "0032"), ("0031", "0032"),
+            ("0029", "0033"), ("0030", "0033"), ("0031", "0033"), ("0032", "0033"),
         }:
             raise ReleaseError("Database revision change has no approved rollback compatibility.")
         repository = os.environ.get("BACKEND_REPOSITORY", "")

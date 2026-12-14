@@ -1489,6 +1489,7 @@ _MONTHS = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho",
 _GREETING_WORDS = frozenset({
     "oi", "ola", "opa", "eai", "bom", "boa", "dia", "tarde", "noite", "tudo", "bem", "beleza",
     "blz", "ok", "certo", "hello", "hi", "tchau", "ate", "logo", "mais",
+    "vai", "voce", "vc", "td", "eae", "salve",
 })
 _THANKS_WORDS = frozenset({"obrigado", "obrigada", "obg", "brigado", "valeu", "vlw", "agradeco", "grato", "grata"})
 
@@ -1554,6 +1555,8 @@ class RAGEngine:
         self._llm         = _get_llm()
         self._config      = _load_config_cached(db, tenant_id)
         self.last_had_docs: bool = True  # atualizado por astream_chat; lido no main.py
+        # Cumprimento/agradecimento: resposta pronta, sem avaliação do visitante.
+        self.last_was_small_talk: bool = False
 
     async def astream_chat(
         self, question: str, history: Sequence[ChatTurnLike] | None = None,
@@ -1606,12 +1609,14 @@ class RAGEngine:
         """
         reference_date = sao_paulo_today()
         institution_context = _build_institution_context(self._config)
+        self.last_was_small_talk = False
 
         # Cumprimentos e agradecimentos não precisam de busca nem de LLM.
         small_talk = small_talk_answer(question, self._config["company_name"])
         if small_talk is not None:
             self._last_retrieved_count = 0
             self.last_had_docs = True
+            self.last_was_small_talk = True
             emit_event(event="rag.llm-skipped", status="success", stage="small-talk", tenant_id=self.tenant_id)
             yield small_talk
             return

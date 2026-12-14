@@ -7,8 +7,9 @@ import {
 
 import { publicPortalApi, streamPublicChat, submitPublicFeedback, submitPublicUnanswered } from "@/lib/api";
 import type { ChatTurn, PublicEvent, PublicFaq } from "@/lib/api";
+import { geoCampusApi } from "@/lib/geocampus-api";
 
-import { PublicCampusNavigator } from "./public-campus-navigator";
+import { PublicCampusNavigator, type PublicMapResult } from "./public-campus-navigator";
 import { PortalSectionHeading, PortalShell, type PortalTabId as TabId } from "./public-portal-shell";
 import styles from "./public-portal.module.css";
 
@@ -27,7 +28,8 @@ type PublicPortalProps = {
 };
 
 export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPortalProps) {
-  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  const [selectedTab, setSelectedTab] = useState<TabId>(initialTab);
+  const [campusMap, setCampusMap] = useState<PublicMapResult | null>(null);
   const [placesDirectory, setPlacesDirectory] = useState<HTMLDivElement | null>(null);
   const normalizedSlug = publicSlug.trim();
   const privacyHref = `/p/${encodeURIComponent(normalizedSlug)}/privacidade`;
@@ -50,6 +52,21 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
   const submittingHandoffs = useRef(new Set<number>());
   const submittingFeedback = useRef(new Set<number>());
   const chatScroll = useRef<HTMLDivElement>(null);
+
+  const currentMap = campusMap?.slug === normalizedSlug ? campusMap : null;
+  // Sem campus ativo publicado, a aba Locais some; se a consulta falhar, ela fica para mostrar o erro.
+  const hasPlaces = !currentMap?.data || currentMap.data.campuses.some((campus) => campus.active);
+  const activeTab: TabId = selectedTab === "locais" && !hasPlaces ? "chat" : selectedTab;
+
+  useEffect(() => {
+    if (!normalizedSlug) return;
+    let cancelled = false;
+    geoCampusApi
+      .publicMap(normalizedSlug)
+      .then((data) => { if (!cancelled) setCampusMap({ slug: normalizedSlug, data }); })
+      .catch(() => { if (!cancelled) setCampusMap({ slug: normalizedSlug, data: null }); });
+    return () => { cancelled = true; };
+  }, [normalizedSlug]);
 
   useEffect(() => {
     if (!normalizedSlug) return;
@@ -196,11 +213,12 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
 
   return (
     <div>
-      <PortalShell activeTab={activeTab} onTabChange={setActiveTab} companyName={companyName} privacyHref={privacyHref}
+      <PortalShell activeTab={activeTab} onTabChange={setSelectedTab} companyName={companyName} privacyHref={privacyHref}
+        hiddenTabs={hasPlaces ? undefined : ["locais"]}
         placesDirectoryRef={setPlacesDirectory}
         auxiliary={<ChatAuxiliary faqs={faqs} events={events} eventsLoading={eventsLoading} eventsError={eventsError}
           disabled={sending || portalLoading || Boolean(portalError)} onQuestion={(question) => void sendQuestion(question)}
-          onEvents={() => setActiveTab("eventos")} />}>
+          onEvents={() => setSelectedTab("eventos")} />}>
           {activeTab === "chat" && (
             <section className={styles.panel} aria-labelledby="chat-title">
               <PortalSectionHeading id="chat-title" eyebrow="Atendimento digital" title="Como podemos ajudar?" icon={<Sparkles className="size-5" />} />
@@ -227,7 +245,8 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
             <section className={styles.mapPanel} aria-labelledby="places-title">
               <h2 id="places-title" className="sr-only">Locais do campus</h2>
 
-              <PublicCampusNavigator publicSlug={normalizedSlug} companyName={companyName} directoryTarget={placesDirectory} />
+              <PublicCampusNavigator publicSlug={normalizedSlug} directoryTarget={placesDirectory}
+                map={normalizedSlug ? currentMap : undefined} />
             </section>
           )}
       </PortalShell>

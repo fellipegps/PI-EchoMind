@@ -6,7 +6,7 @@ import { PublicCampusDestination } from "./public-campus-destination";
 
 const destination = anapolisDestinations.find((item) => item.id === "bloco-a")!;
 const map: PublicGeoCampus = {
-  campuses: [{ id: "anapolis", name: "Campus Anápolis", description: null, center_lat: -16.294, center_lng: -48.944, zoom: 17, active: true }],
+  campuses: [{ id: "anapolis", name: "Campus Anápolis", description: null, center_lat: -16.294, center_lng: -48.944, zoom: 17, active: true, model_key: "anapolis" }],
   buildings: [], landmarks: [], spaces: [],
 };
 
@@ -29,6 +29,7 @@ it("abre a ficha diretamente com laboratórios e acesso do campus legado", async
   render(<PublicCampusDestination publicSlug="unievangelica" destination={destination} />);
 
   expect(await screen.findByRole("heading", { name: "Bloco A" })).toBeInTheDocument();
+  expect(screen.getByText("Campus Anápolis")).toBeVisible();
   expect(screen.getByText(/Laboratório 12/)).toBeVisible();
   expect(screen.getByRole("heading", { name: "Referência de acesso" })).toBeVisible();
   expect(screen.getByRole("link", { name: /Voltar aos locais/ })).toHaveAttribute("href", "/p/unievangelica?tab=locais");
@@ -36,6 +37,7 @@ it("abre a ficha diretamente com laboratórios e acesso do campus legado", async
 
 it("não disponibiliza a ficha da maquete em outro portal", async () => {
   mocks.getInstitution.mockResolvedValue({ company_name: "Instituição de teste" });
+  mocks.publicMap.mockResolvedValue({ ...map, campuses: [{ ...map.campuses[0], model_key: null }] });
 
   render(<PublicCampusDestination publicSlug="outra" destination={destination} />);
 

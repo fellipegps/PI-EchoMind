@@ -314,6 +314,42 @@ def test_anapolis_catalog_prepares_existing_blocks_and_preserves_later_edits(cli
     assert next(space for space in after["spaces"] if space["id"] == lab["id"])["description"] == "Acesso restrito"
 
 
+def test_model_key_belongs_to_one_institution(client, db):
+    campus = _create_campus(db)
+    geo.update_campus(db, "test-admin", campus["id"], {"model_key": "anapolis"})
+    other = geo.create_campus(db, "outra-instituicao", {
+        "name": "Campus Outro", "center_lat": -16.294, "center_lng": -48.944, "zoom": 17,
+    })
+
+    with pytest.raises(geo.GeoConflictError):
+        geo.update_campus(db, "outra-instituicao", other.id, {"model_key": "anapolis"})
+    with pytest.raises(geo.GeoConflictError):
+        geo.create_campus(db, "outra-instituicao", {
+            "name": "Campus Novo", "model_key": "anapolis",
+            "center_lat": -16.294, "center_lng": -48.944, "zoom": 17,
+        })
+    db.refresh(other)
+    assert other.model_key is None
+    assert geo.create_campus(db, "test-admin", {
+        "name": "Campus Dois", "model_key": "anapolis",
+        "center_lat": -16.294, "center_lng": -48.944, "zoom": 17,
+    }).model_key == "anapolis"
+
+
+def test_model_key_is_not_inferred_from_institution_name_or_coordinates(client, db):
+    assert client.get("/campuses").status_code == 200
+    config = db.query(Config).filter_by(tenant_id="test-admin").one()
+    config.public_slug, config.company_name = "unievangelica-teste", "UniEVANGÉLICA"
+    db.commit()
+    campus = geo.create_campus(db, "test-admin", {
+        "name": "Campus Anápolis", "center_lat": -16.294, "center_lng": -48.944, "zoom": 17,
+    })
+
+    assert client.post(f"/campuses/{campus.id}/model-defaults").status_code == 204
+    assert client.get(f"/campuses/{campus.id}/buildings").json() == []
+    assert client.get("/public/unievangelica-teste/geo-campus").json()["campuses"][0]["model_key"] is None
+
+
 def test_team_manifest_reuses_existing_campus_block_and_photo(client, db, tmp_path):
     from scripts.configure_campus import CampusManifest, publish_campus
 

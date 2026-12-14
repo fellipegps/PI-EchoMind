@@ -112,12 +112,29 @@ class CompanyEvent(Base):
     updated_at  = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
+class CampusModel(Base):
+    """Maquete publicada no portal e a única instituição que pode usá-la."""
+
+    __tablename__ = "campus_models"
+    __table_args__ = (
+        UniqueConstraint("key", "tenant_id", name="uq_campus_models_key_tenant"),
+    )
+
+    key = Column(String(80), primary_key=True)
+    tenant_id = Column(String, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+
+
 class Campus(Base):
     """Mapa geográfico de um campus pertencente a uma instituição."""
 
     __tablename__ = "campuses"
     __table_args__ = (
         UniqueConstraint("id", "tenant_id", name="uq_campuses_id_tenant"),
+        ForeignKeyConstraint(
+            ["model_key", "tenant_id"], ["campus_models.key", "campus_models.tenant_id"],
+            name="fk_campuses_model_owner", ondelete="RESTRICT",
+        ),
         UniqueConstraint("tenant_id", "name", name="uq_campuses_tenant_name"),
         CheckConstraint("center_lat BETWEEN -90 AND 90", name="ck_campuses_lat"),
         CheckConstraint("center_lng BETWEEN -180 AND 180", name="ck_campuses_lng"),

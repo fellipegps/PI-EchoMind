@@ -15,7 +15,7 @@ from sqlalchemy.engine import Engine
 pytestmark = pytest.mark.integration
 
 GEO_TABLES = (
-    "campuses", "campus_buildings", "campus_spaces",
+    "campus_models", "campuses", "campus_buildings", "campus_spaces",
     "campus_path_nodes", "campus_path_edges", "campus_landmarks", "campus_place_photos",
 )
 
@@ -27,6 +27,12 @@ def test_geographic_tables_have_rls_and_tenant_scoped_foreign_keys(
     assert set(GEO_TABLES) <= set(inspector.get_table_names(schema="public"))
     assert any(column["name"] == "model_key" and column["nullable"] for column in inspector.get_columns("campuses"))
     assert any(
+        constraint["name"] == "fk_campuses_model_owner"
+        and constraint["referred_table"] == "campus_models"
+        and constraint["constrained_columns"] == ["model_key", "tenant_id"]
+        for constraint in inspector.get_foreign_keys("campuses")
+    )
+    assert any(
         constraint["column_names"] == ["tenant_id", "campus_id", "model_destination_id"]
         for constraint in inspector.get_unique_constraints("campus_buildings")
     )
@@ -36,7 +42,7 @@ def test_geographic_tables_have_rls_and_tenant_scoped_foreign_keys(
             "SELECT c.relname, c.relrowsecurity FROM pg_class c "
             "JOIN pg_namespace n ON n.oid = c.relnamespace "
             "WHERE n.nspname = 'public' AND c.relname IN "
-            "('campuses', 'campus_buildings', 'campus_spaces', "
+            "('campus_models', 'campuses', 'campus_buildings', 'campus_spaces', "
             "'campus_path_nodes', 'campus_path_edges', 'campus_landmarks', 'campus_place_photos')"
         )).all())
     assert enabled == {table: True for table in GEO_TABLES}

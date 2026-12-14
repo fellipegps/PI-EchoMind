@@ -378,7 +378,10 @@ async def _stream_chat_for_tenant(
                 record_latency(is_error=not completed)
                 if record_usage:
                     token_hash = None
-                    if public_handoff and event_stream and completed:
+                    # Cumprimentos ("bom dia", "como vai") recebem resposta pronta:
+                    # não há conteúdo para o visitante avaliar.
+                    small_talk = getattr(rag, "last_was_small_talk", False) is True
+                    if public_handoff and event_stream and completed and not small_talk:
                         # Um único token opaco comprova esta resposta: serve para a
                         # avaliação do visitante e, se não respondida, para o
                         # encaminhamento. Só o hash fica no banco.
