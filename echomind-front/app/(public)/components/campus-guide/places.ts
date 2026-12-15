@@ -67,8 +67,3 @@ export function anapolisPublishedPlaces(buildings: Building[], landmarks: Landma
   }
   return matchesByDestination;
 }
-
-export function anapolisDestinationSources(destination: AnapolisDestination) {
-  const sources = anapolisData.sources as Record<string, { label: string; url: string }>;
-  return [...new Set([...destination.sources, ...destination.entry.sources])].map((id) => sources[id]);
-}

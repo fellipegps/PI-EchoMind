@@ -7,7 +7,6 @@ import { EchoMindBrand } from "@/components/echomind-brand";
 import { publicPortalApi } from "@/lib/api";
 import { geoCampusApi, publicPlaceHref, type PublicGeoCampus } from "@/lib/geocampus-api";
 import {
-  anapolisDestinationSources,
   anapolisPublishedPlaces,
   campusModelKey,
   type AnapolisDestination,
@@ -50,7 +49,6 @@ export function PublicCampusDestination({ publicSlug, destination }: {
   const spaces = published?.type === "building"
     ? result?.map?.spaces.filter((space) => space.active && space.campus_id === campus?.id && space.building_id === published.id)
     : undefined;
-  const sources = anapolisDestinationSources(destination);
   // O cadastro da instituição prevalece; sem ele, a ficha usa a referência da maquete.
   const editedAccess = published?.type === "building" ? published : undefined;
   const accessStatus = editedAccess?.access_status === "confirmed" ? "Entrada confirmada"
@@ -112,15 +110,6 @@ export function PublicCampusDestination({ publicSlug, destination }: {
           </section>}
 
           {published?.photos.length ? <PublicCampusPhotos photos={published.photos} name={published.name} /> : null}
-
-          <details className="border-t border-border pt-4">
-            <summary className="cursor-pointer py-2 font-medium">Fontes da maquete</summary>
-            <ul>
-              {sources.map((source) => <li key={source.url}>
-                <a href={source.url} target="_blank" rel="noopener noreferrer" className={linkClass}>{source.label}</a>
-              </li>)}
-            </ul>
-          </details>
         </>}
     </div>
   </main>;
