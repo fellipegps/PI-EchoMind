@@ -301,15 +301,15 @@ def test_anapolis_catalog_prepares_existing_blocks_and_preserves_later_edits(cli
     geo.update_campus(db, "test-admin", campus_id, {"model_key": "anapolis"})
     assert client.post(bootstrap).status_code == 204
     buildings = {row["model_destination_id"]: row for row in client.get(f"/campuses/{campus_id}/buildings").json()}
-    assert len(buildings) == 12
+    assert len(buildings) == 15
     assert buildings["bloco-a"]["id"] == places["building"]["id"]
     labs = client.get(f"/campuses/{campus_id}/spaces").json()
-    lab = next(row for row in labs if row["building_id"] == buildings["biblioteca"]["id"])
+    lab = next(row for row in labs if row["building_id"] == buildings["bloco-b1"]["id"])
     assert client.put(f"/campuses/{campus_id}/spaces/{lab['id']}", json={"name": "Novo laboratório", "description": "Acesso restrito"}).status_code == 200
     assert client.put(f"/campuses/{campus_id}/buildings/{places['building']['id']}", json={"name": "Bloco de Saúde"}).status_code == 200
     assert client.post(bootstrap).status_code == 204
     after = client.get(f"/public/{slug}/geo-campus").json()
-    assert len(after["buildings"]) == 12 and len(after["spaces"]) == len(labs)
+    assert len(after["buildings"]) == 15 and len(after["spaces"]) == len(labs)
     assert next(block for block in after["buildings"] if block["model_destination_id"] == "bloco-a")["name"] == "Bloco de Saúde"
     assert next(space for space in after["spaces"] if space["id"] == lab["id"])["description"] == "Acesso restrito"
 

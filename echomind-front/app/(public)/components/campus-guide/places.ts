@@ -8,10 +8,13 @@ export function normalizePlaceText(name: string) {
 // Names from the maquete, including destinations whose public name can omit the block code.
 const aliases: Record<string, readonly string[]> = {
   "bloco-a": ["bloco a"],
-  biblioteca: ["bloco b1", "biblioteca central", "bloco b1 · biblioteca central"],
+  "bloco-b1": ["bloco b1"],
+  biblioteca: ["biblioteca central", "bloco b1 · biblioteca central"],
   "bloco-b2": ["bloco b2"],
   "bloco-c": ["bloco c"],
+  "clinica-odontologica": ["clinica odontologica", "clinica odontologica de ensino"],
   "bloco-d": ["bloco d"],
+  "praca-alimentacao": ["praca de alimentacao"],
   "bloco-e": ["bloco e"],
   "bloco-f": ["bloco f"],
   "bloco-g": ["bloco j"],

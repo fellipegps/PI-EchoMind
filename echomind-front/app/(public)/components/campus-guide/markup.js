@@ -36,6 +36,7 @@ export const campusGuideMarkup = `
           <button type="button" disabled data-action="left" aria-label="Girar à esquerda" title="Girar à esquerda"><span data-icon="rotate-left" aria-hidden="true"></span></button>
           <button type="button" disabled data-action="right" aria-label="Girar à direita" title="Girar à direita"><span data-icon="rotate-right" aria-hidden="true"></span></button>
         </div>
+        <div class="tool-group" id="street-control"><button type="button" disabled data-action="street" aria-label="Vista ao nível do campus" title="Vista ao nível do campus" aria-pressed="false"><span data-icon="walk" aria-hidden="true"></span></button></div>
         <div class="tool-group"><button type="button" disabled data-action="reset" aria-label="Restaurar vista geral" title="Restaurar vista geral"><span data-icon="locate" aria-hidden="true"></span></button></div>
       </div>
       <div class="map-bottom">

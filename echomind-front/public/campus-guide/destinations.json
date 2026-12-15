@@ -97,17 +97,17 @@
         -16.2949011
       ],
       "approachCoordinates": [
-        -48.9446974,
-        -16.2945378
+        -48.9447942,
+        -16.2950116
       ],
       "placementStatus": "cross-referenced",
       "entry": {
         "coordinates": [
-          -48.9446974,
-          -16.2945378
+          -48.9447942,
+          -16.2950116
         ],
         "status": "demo",
-        "description": "Use a Secretaria Geral e o UniCUIDAR como referências no Bloco A. O ponto ilustra o lado do estacionamento junto à Av. Universitária, onde o mapa institucional mostra a ligação coberta.",
+        "description": "Use a Secretaria Geral e o UniCUIDAR como referências no Bloco A. O bloco tem 4 entradas, uma em cada face: no meio das duas faces menores, na face oeste no 4º vão a partir da ponta sul e no mesmo vão da face leste, em frente a ela. O ponto marca a da face oeste, junto à Av. Universitária.",
         "sources": [
           "campusImage",
           "blockA"
@@ -123,32 +123,64 @@
       ]
     },
     {
-      "id": "biblioteca",
-      "name": "Bloco B1 · Biblioteca Central",
+      "id": "bloco-b1",
+      "name": "Bloco B1",
       "shortName": "B1",
-      "kind": "Biblioteca Central",
+      "kind": "Pavimentos superiores · Biblioteca no térreo",
       "laboratories": [
         "Laboratório 09 · Piso 2 · Sala B1 301",
         "Laboratório 10 · Piso 2 · Sala B1 302"
       ],
       "sector": "leste",
-      "icon": "book",
+      "icon": "building",
       "labelCoordinates": [
-        -48.9440678,
-        -16.2954304
+        -48.9440447,
+        -16.2954455
       ],
       "approachCoordinates": [
-        -48.944106,
-        -16.2952793
+        -48.943991,
+        -16.2955538
+      ],
+      "placementStatus": "approximate",
+      "entry": {
+        "coordinates": null,
+        "status": "unknown",
+        "description": "Os pavimentos superiores do B1 ficam acima da Biblioteca Central. A circulação vertical ainda não foi identificada nas fontes consultadas.",
+        "sources": [],
+        "photo": null
+      },
+      "photoNote": null,
+      "sources": [
+        "guia",
+        "osm",
+        "libraryBlock",
+        "campusImage"
+      ]
+    },
+    {
+      "id": "biblioteca",
+      "name": "Biblioteca Central",
+      "shortName": "Bib",
+      "kind": "Térreo do B1 e 2º andar do B2",
+      "laboratories": [],
+      "sector": "leste",
+      "icon": "book",
+      "labelCoordinates": [
+        -48.9441476,
+        -16.2954807
+      ],
+      "approachCoordinates": [
+        -48.943991,
+        -16.2955538
       ],
       "placementStatus": "approximate",
       "entry": {
         "coordinates": [
-          -48.944106,
-          -16.2952793
+          -48.943991,
+          -16.2955538
         ],
         "status": "demo",
-        "description": "Procure o Bloco B1. O memorial do campus registra rampas, escadas e piso tátil entre a Biblioteca e os demais blocos. O ponto no mapa ilustra a aproximação pelo lado voltado ao Bloco A.",
+        "description": "A Biblioteca fica no térreo do B1, que está um andar acima da rua, e continua no 2º andar do B2. Pela frente sul ela é acessada no nível do platô; pelo lado da avenida, a escada metálica da lateral leste do B2 sobe direto para o andar dela. O memorial do campus registra rampas, escadas e piso tátil entre a Biblioteca e os demais blocos. O ponto no mapa ilustra a aproximação pelo calçamento da fachada sul.",
         "sources": [
           "libraryAccess"
         ],
@@ -160,33 +192,35 @@
         "osm",
         "library",
         "libraryBlock",
-        "libraryFacade",
-        "campusImage"
+        "libraryFacade"
       ]
     },
     {
       "id": "bloco-b2",
       "name": "Bloco B2",
       "shortName": "B2",
-      "kind": "Enfermagem",
+      "kind": "Enfermagem · Biblioteca no 2º andar",
       "laboratories": [
         "Laboratório 11 · Piso 4 · Sala B2 410/411"
       ],
       "sector": "leste",
       "icon": "building",
       "labelCoordinates": [
-        -48.9440357,
-        -16.2951922
+        -48.9440092,
+        -16.2951849
       ],
       "approachCoordinates": [
-        -48.9442288,
-        -16.2953367
+        -48.9436899,
+        -16.2952289
       ],
       "placementStatus": "approximate",
       "entry": {
-        "coordinates": null,
-        "status": "unknown",
-        "description": "O contorno indica a área do destino. A porta de acesso ainda não foi identificada nas fontes consultadas.",
+        "coordinates": [
+          -48.9436899,
+          -16.2952289
+        ],
+        "status": "confirmed",
+        "description": "A entrada fica na lateral leste do B2, voltada para a avenida ao lado da Clínica Odontológica: uma escada metálica preta, à esquerda da Clínica, sobe da calçada direto para a porta do 2º andar, onde fica a Biblioteca. Do lado da rua o B2 tem cinco andares, um a mais que o B1, por causa do desnível do terreno.",
         "sources": [],
         "photo": null
       },
@@ -208,21 +242,21 @@
       "sector": "leste",
       "icon": "building",
       "labelCoordinates": [
-        -48.9439193,
-        -16.2948195
+        -48.9438959,
+        -16.2948241
       ],
       "approachCoordinates": [
-        -48.9440669,
-        -16.2946645
+        -48.9436477,
+        -16.2948727
       ],
       "placementStatus": "cross-referenced",
       "entry": {
         "coordinates": [
-          -48.9440669,
-          -16.2946645
+          -48.9436477,
+          -16.2948727
         ],
-        "status": "demo",
-        "description": "Identifique o Bloco C pelo lado do Bloco B, em direção aos blocos D e E. A Secretaria de Odontologia é uma referência institucional do prédio. O ponto ilustra o lado voltado ao corredor entre os blocos.",
+        "status": "confirmed",
+        "description": "A entrada fica no centro da lateral leste do Bloco C, a que fica voltada para a avenida ao lado da Clínica Odontológica: uma porta estreita sob a marquise de concreto, abaixo da coluna de janelas.",
         "sources": [
           "campusImage",
           "blockC"
@@ -238,25 +272,93 @@
       ]
     },
     {
-      "id": "bloco-d",
-      "name": "Bloco D",
-      "shortName": "D",
-      "kind": "Praça de alimentação",
+      "id": "clinica-odontologica",
+      "name": "Clínica Odontológica de Ensino",
+      "shortName": "CO",
+      "kind": "Clínica-escola de Odontologia",
+      "laboratories": [],
       "sector": "leste",
       "icon": "building",
       "labelCoordinates": [
-        -48.9438599,
-        -16.294626
+        -48.9438148,
+        -16.2950319
       ],
       "approachCoordinates": [
-        -48.9440538,
-        -16.2947233
+        -48.9436778,
+        -16.2950799
+      ],
+      "placementStatus": "cross-referenced",
+      "entry": {
+        "coordinates": [
+          -48.9436778,
+          -16.2950799
+        ],
+        "status": "confirmed",
+        "description": "A entrada fica na ponta de vidro em ângulo da clínica, voltada para a avenida, entre os blocos C e B2, sob a faixa azul com o nome da clínica.",
+        "sources": [
+          "osm"
+        ],
+        "photo": null
+      },
+      "photoNote": "Foto da entrada indisponível.",
+      "sources": [
+        "osm"
+      ]
+    },
+    {
+      "id": "bloco-d",
+      "name": "Bloco D",
+      "shortName": "D",
+      "kind": "Térreo · praça de alimentação no 2º andar",
+      "sector": "leste",
+      "icon": "building",
+      "labelCoordinates": [
+        -48.9438668,
+        -16.2946247
+      ],
+      "approachCoordinates": [
+        -48.9435774,
+        -16.2946189
+      ],
+      "placementStatus": "cross-referenced",
+      "entry": {
+        "coordinates": [
+          -48.9435774,
+          -16.2946189
+        ],
+        "status": "confirmed",
+        "description": "Entradas no térreo, lado a lado na fachada leste (a da frente, voltada à rua e ao estacionamento): o Laboratório de Análises Clínicas e a Farmácia Escola, com a torre de vidro entre as duas e um pilar com a letra D em cada ponta da fachada.",
+        "sources": [],
+        "photo": null
+      },
+      "photoNote": null,
+      "sources": [
+        "guia",
+        "osm",
+        "pdi"
+      ]
+    },
+    {
+      "id": "praca-alimentacao",
+      "name": "Praça de alimentação",
+      "shortName": "PA",
+      "kind": "2º andar do Bloco D",
+      "laboratories": [],
+      "sector": "leste",
+      "icon": "building",
+      "labelCoordinates": [
+        -48.9439868,
+        -16.2946047
+      ],
+      "approachCoordinates": [
+        -48.944138,
+        -16.2945691
       ],
       "placementStatus": "cross-referenced",
       "entry": {
         "coordinates": null,
         "status": "unknown",
-        "description": "O contorno indica a área do destino. A porta de acesso ainda não foi identificada nas fontes consultadas.",
+        "description": "A praça de alimentação ocupa o 2º andar do Bloco D. O acesso ainda não foi identificado nas fontes consultadas.",
         "sources": [],
         "photo": null
       },
@@ -284,14 +386,17 @@
         -16.2943127
       ],
       "approachCoordinates": [
-        -48.9439913,
-        -16.2944573
+        -48.9435422,
+        -16.2943599
       ],
       "placementStatus": "cross-referenced",
       "entry": {
-        "coordinates": null,
-        "status": "unknown",
-        "description": "O contorno indica a área do destino. A porta de acesso ainda não foi identificada nas fontes consultadas.",
+        "coordinates": [
+          -48.9435422,
+          -16.2943599
+        ],
+        "status": "demo",
+        "description": "A entrada fica na fachada leste, voltada para o Bloco D, no térreo da pele de vidro central entre as pilastras marrons. A posição é aproximada.",
         "sources": [],
         "photo": null
       },
@@ -314,14 +419,17 @@
         -16.2938958
       ],
       "approachCoordinates": [
-        -48.9439565,
-        -16.2939739
+        -48.9433605,
+        -16.2939503
       ],
       "placementStatus": "cross-referenced",
       "entry": {
-        "coordinates": null,
-        "status": "unknown",
-        "description": "O contorno indica a área do destino. A porta de acesso ainda não foi identificada nas fontes consultadas.",
+        "coordinates": [
+          -48.9433807,
+          -16.2939462
+        ],
+        "status": "confirmed",
+        "description": "A entrada fica na fachada leste do Bloco F, voltada para o estacionamento, ao lado do Bloco E: uma passagem sob a cobertura curva em arco, entre a torre revestida de placas e um volume revestido igual, com um trecho de vidro espelhado acima.",
         "sources": [],
         "photo": null
       },
@@ -347,14 +455,17 @@
         -16.2926946
       ],
       "approachCoordinates": [
-        -48.9441345,
-        -16.2927957
+        -48.9440412,
+        -16.2929697
       ],
       "placementStatus": "approximate",
       "entry": {
-        "coordinates": null,
-        "status": "unknown",
-        "description": "O Bloco J está representado em frente à área do Bloco H. A posição é aproximada e precisa de conferência no campus.",
+        "coordinates": [
+          -48.9440412,
+          -16.2929697
+        ],
+        "status": "demo",
+        "description": "A entrada fica na face sul do Bloco J, a da pintura, no meio da face, sob uma coluna de janelas, com a mesma porta de vidro da entrada dos Blocos H e I. A posição é aproximada.",
         "sources": [],
         "photo": null
       },
@@ -379,14 +490,17 @@
         -16.292904
       ],
       "approachCoordinates": [
-        -48.9438339,
-        -16.2930156
+        -48.9433441,
+        -16.2929639
       ],
       "placementStatus": "approximate",
       "entry": {
-        "coordinates": null,
-        "status": "unknown",
-        "description": "O contorno indica a área do destino. A porta de acesso ainda não foi identificada nas fontes consultadas.",
+        "coordinates": [
+          -48.9433441,
+          -16.2929639
+        ],
+        "status": "confirmed",
+        "description": "A entrada fica no centro da fachada leste do Bloco H, a do letreiro azul UniEVANGÉLICA | EAD, voltada para o estacionamento.",
         "sources": [],
         "photo": null
       },
@@ -414,14 +528,17 @@
         -16.2926258
       ],
       "approachCoordinates": [
-        -48.9437917,
-        -16.2924757
+        -48.9432812,
+        -16.2926592
       ],
       "placementStatus": "approximate",
       "entry": {
-        "coordinates": null,
-        "status": "unknown",
-        "description": "O contorno indica a área do destino. A porta de acesso ainda não foi identificada nas fontes consultadas.",
+        "coordinates": [
+          -48.9432812,
+          -16.2926592
+        ],
+        "status": "demo",
+        "description": "A entrada fica no centro da fachada leste do Bloco I, voltada para o estacionamento, com a mesma porta e as mesmas janelas da entrada do Bloco H, sem o letreiro. A posição é aproximada.",
         "sources": [],
         "photo": null
       },
@@ -444,17 +561,17 @@
         -16.2935216
       ],
       "approachCoordinates": [
-        -48.9447369,
-        -16.2940997
+        -48.9450719,
+        -16.2941424
       ],
       "placementStatus": "cross-referenced",
       "entry": {
         "coordinates": [
-          -48.9447369,
-          -16.2940997
+          -48.9450719,
+          -16.2941424
         ],
         "status": "demo",
-        "description": "O ginásio fica ao lado da Avenida Universitária, em frente ao setor da pista de atletismo. O marcador indica uma aproximação ilustrativa pelo lado sul; a porta deve ser confirmada no local.",
+        "description": "O ginásio fica ao lado da Avenida Universitária, em frente ao setor da pista de atletismo. O marcador fica na porta escura do anexo azul de entrada, na frente sul, sob o letreiro UniEVANGÉLICA; a posição é aproximada.",
         "sources": [
           "gym",
           "pdi"
@@ -473,7 +590,7 @@
       "id": "tecnologico",
       "name": "Centro Tecnológico",
       "shortName": "CT",
-      "kind": "Área acadêmica · setor leste",
+      "kind": "Parque Científico e Tecnológico",
       "laboratories": [
         "Laboratório CT"
       ],

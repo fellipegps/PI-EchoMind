@@ -96,7 +96,6 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       if (!destination) return;
       active = destination;
       const confirmed = destination.entry.status === 'confirmed';
-      const hasPoint = Boolean(destination.entry.coordinates);
       const internalPlaces = destination.place?.spaces ?? (destination.laboratories ?? []).map((name) => ({name}));
       const name = destination.place?.name ?? destination.name;
       get('map-detail-name').textContent = name;
@@ -129,7 +128,8 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       entryLabel.classList.toggle('confirmed', confirmed);
       entryLabel.innerHTML = icon('door');
       entryLabel.append(confirmed ? 'Entrada' : 'Entrada aproximada');
-      entryLabel.hidden = !hasPoint;
+      // Sem balão de entrada no mapa: o acesso fica só no card lateral.
+      entryLabel.hidden = true;
       const placeLink = get('public-place-link');
       const href = destination.href;
       placeLink.hidden = !href;
@@ -178,6 +178,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       entryLabel.hidden = true;
       pins.forEach((pin) => pin.setAttribute('aria-pressed', 'false'));
       selectInView(undefined);
+      if (view === '3d') resetStreetControl();
       if (restoreFocus && previous) {
         const pin = pins.get(previous.id);
         const focusTarget = pin.style.visibility === 'hidden'
@@ -185,6 +186,10 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
           : pin;
         focusTarget.focus({preventScroll: true});
       }
+    }
+
+    function resetStreetControl() {
+      get('street-control').querySelector('button').setAttribute('aria-pressed', 'false');
     }
 
     get('map-detail-close').addEventListener('click', () => resetSelection(true));
@@ -199,6 +204,11 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
         case 'left': scene?.rotate(-30); break;
         case 'right': scene?.rotate(30); break;
         case 'reset': resetSelection(false); break;
+        case 'street': {
+          const low = scene?.street?.();
+          get('street-control').querySelector('button').setAttribute('aria-pressed', String(Boolean(low)));
+          break;
+        }
       }
     });
 
@@ -212,7 +222,6 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       const markers = roofPins.map((pin) => pin.id === active?.id
         ? {...pin, priority: 3, popup: mapDetail}
         : {...pin, priority: pin.id === 'ginasio' ? 1 : 0});
-      if (active?.entry.coordinates) markers.push({element: entryLabel, coordinates: active.entry.coordinates, elevation: 0, priority: 2});
       return markers;
     }
 
@@ -237,6 +246,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       get('map').hidden = showingSatellite;
       satelliteElement.hidden = !showingSatellite;
       get('rotate-control').hidden = showingSatellite;
+      get('street-control').hidden = showingSatellite;
       compass.disabled = !scene;
       compass.hidden = showingSatellite;
       credit.hidden = !showingSatellite || !satelliteTiles;

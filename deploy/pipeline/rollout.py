@@ -172,6 +172,7 @@ class Host:
         # 0031 replaces the metric trigger body and adds a unique index on config.tenant_id.
         # 0032 swaps FTS indexes to pt_unaccent; old queries still run (without the index).
         # 0033 adds the campus model owner table and fills explicit model keys the old code already reads.
+        # 0034 only remaps Anápolis campus data (Bloco B1) and clears a flag the old code already reads.
         if (previous_head, candidate_head) not in {
             ("0023", "0026"), ("0026", "0027"), ("0026", "0028"), ("0027", "0028"),
             ("0026", "0029"), ("0027", "0029"), ("0028", "0029"),
@@ -179,6 +180,7 @@ class Host:
             ("0027", "0031"), ("0028", "0031"), ("0029", "0031"), ("0030", "0031"),
             ("0028", "0032"), ("0029", "0032"), ("0030", "0032"), ("0031", "0032"),
             ("0029", "0033"), ("0030", "0033"), ("0031", "0033"), ("0032", "0033"),
+            ("0030", "0034"), ("0031", "0034"), ("0032", "0034"), ("0033", "0034"),
         }:
             raise ReleaseError("Database revision change has no approved rollback compatibility.")
         repository = os.environ.get("BACKEND_REPOSITORY", "")
