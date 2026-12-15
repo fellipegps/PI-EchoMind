@@ -1,121 +1,161 @@
-import { useState, useSyncExternalStore, type ReactNode, type RefCallback } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Bot, CalendarDays, ChevronDown, MapPin } from "lucide-react";
+import { CalendarRange, Map, MessagesSquare, Moon, Sun } from "lucide-react";
 import { EchoMindBrand } from "@/components/echomind-brand";
-import { Button } from "@/components/ui/button";
+import { EchoMindMark } from "@/components/echomind-mark";
 import { cn } from "@/lib/utils";
+import { publicPortalApi, type PublicEvent } from "@/lib/api";
+import { PublicCampusNavigator, type PublicMapResult } from "./public-campus-navigator";
+import { PublicEvents } from "./public-events";
 import styles from "./public-portal.module.css";
+import kiosk from "./public-chat.module.css";
 
 const NAV_ITEMS = [
-  { id: "chat", label: "Chat", icon: Bot },
-  { id: "eventos", label: "Eventos", icon: CalendarDays },
-  { id: "locais", label: "Locais", icon: MapPin },
+  { id: "chat", label: "Chat", icon: MessagesSquare, title: "Nova conversa?", hint: "O que vamos descobrir hoje?" },
+  { id: "eventos", label: "Eventos", icon: CalendarRange, title: "Próximos eventos", hint: "Confira a agenda do campus." },
+  { id: "locais", label: "Locais", icon: Map, title: "Mapa do campus", hint: "Encontre blocos e salas." },
 ] as const;
 
 export type PortalTabId = (typeof NAV_ITEMS)[number]["id"];
 
-const DESKTOP_QUERY = "(min-width: 64rem)";
-
-function subscribeToDesktopLayout(onChange: () => void) {
-  if (typeof window.matchMedia !== "function") return () => {};
-  const media = window.matchMedia(DESKTOP_QUERY);
-  media.addEventListener("change", onChange);
-  return () => media.removeEventListener("change", onChange);
-}
-
-function isDesktopLayout() {
-  return typeof window.matchMedia !== "function" || window.matchMedia(DESKTOP_QUERY).matches;
-}
-
-export function PortalShell({ activeTab, onTabChange, companyName, children, auxiliary, placesDirectoryRef, privacyHref = "/privacidade", hiddenTabs }: {
+export function PortalShell({ activeTab, onTabChange, companyName, children, publicSlug, privacyHref = "/privacidade", previewTheme, hiddenTabs, map }: {
   activeTab: PortalTabId;
-  hiddenTabs?: readonly PortalTabId[];
   onTabChange: (tab: PortalTabId) => void;
   companyName: string;
   children: ReactNode;
-  auxiliary?: ReactNode;
-  placesDirectoryRef: RefCallback<HTMLDivElement>;
+  publicSlug: string | undefined;
   privacyHref?: string;
+  previewTheme?: "light" | "dark";
+  /** Abas que não se aplicam à instituição (ex.: Locais sem campus publicado). */
+  hiddenTabs?: readonly PortalTabId[];
+  /** Mapa público já consultado pelo portal; sem ele o navegador faz a própria consulta. */
+  map?: PublicMapResult | null;
 }) {
-  const [placesExpanded, setPlacesExpanded] = useState(false);
-  const isDesktop = useSyncExternalStore(subscribeToDesktopLayout, isDesktopLayout, () => true);
+  const [placesDirectory, setPlacesDirectory] = useState<HTMLDivElement | null>(null);
+  const [agenda, setAgenda] = useState<{ slug: string; events: PublicEvent[]; error: string }>();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [lightTheme, setLightTheme] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const isChat = activeTab === "chat";
+  const Content = previewTheme ? "div" : "main";
   const isPlacesTab = activeTab === "locais";
-  const showDirectory = isPlacesTab && placesExpanded;
+  const studentRail = !previewTheme && !isPlacesTab;
+  const showShortcuts = studentRail && !menuOpen;
+
+  useEffect(() => {
+    if (!publicSlug) return;
+    let cancelled = false;
+    publicPortalApi.listEvents(publicSlug)
+      .then((events) => {
+        if (!cancelled) setAgenda({ slug: publicSlug, events, error: "" });
+      })
+      .catch(() => {
+        if (!cancelled) setAgenda({ slug: publicSlug, events: [], error: "Não foi possível carregar os eventos agora." });
+      });
+    return () => { cancelled = true; };
+  }, [publicSlug]);
+
+  const currentAgenda = agenda?.slug === publicSlug ? agenda : undefined;
+  const unavailable = publicSlug === "" ? "Não foi possível acessar o portal da instituição." : "";
+
+  function dismissMenu() {
+    setMenuOpen(false);
+    menuButton.current?.focus();
+  }
+
+  const themeLabel = lightTheme ? "Ativar tema escuro" : "Ativar tema claro";
+  const privacyLink = <Link href={privacyHref} className="underline underline-offset-4">Privacidade e contato sobre dados pessoais</Link>;
 
   return (
-    <div data-slot="portal-shell" className={cn("min-h-svh bg-background pb-[calc(80px+env(safe-area-inset-bottom))] text-foreground lg:pb-0", isPlacesTab && styles.mapLayout)}>
-      <nav aria-label="Navegação principal" className={cn("fixed inset-x-0 bottom-0 z-30 border-t border-sidebar-border bg-sidebar pb-[env(safe-area-inset-bottom)] text-sidebar-foreground lg:inset-y-0 lg:right-auto lg:overflow-y-auto lg:border-t-0 lg:border-r",
-        isPlacesTab ? "lg:static lg:min-h-0 lg:overscroll-contain" : "lg:w-56")}>
-        <div className="hidden border-b border-sidebar-border px-6 pb-6 pt-[calc(1.5rem+env(safe-area-inset-top))] lg:block">
-          <EchoMindBrand className="text-xl leading-7" />
-        </div>
-        <div className="flex gap-2 py-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] lg:flex-col lg:p-4">
-          {NAV_ITEMS.filter(({ id }) => !hiddenTabs?.includes(id)).map(({ id, label, icon: Icon }) => (
-            <div key={id} className="min-w-0 flex-1 lg:flex-none">
-              <Button
-                type="button"
-                variant="ghost"
-                aria-current={activeTab === id ? "page" : undefined}
-                aria-expanded={id === "locais" && isDesktop ? showDirectory : undefined}
-                aria-controls={id === "locais" && isDesktop ? "portal-campus-directory" : undefined}
-                onClick={() => {
-                  if (id === "locais" && isDesktop) setPlacesExpanded(!showDirectory);
-                  onTabChange(id);
-                }}
-                className="h-auto min-h-14 w-full min-w-0 flex-col gap-1 rounded-sm px-3 py-2 text-sm leading-5 text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-semibold aria-[current=page]:text-sidebar-accent-foreground lg:min-h-12 lg:flex-row lg:justify-start lg:gap-3 lg:px-4 lg:py-3"
-              >
-                <Icon aria-hidden="true" className="size-5" />
-                <span className="inline-flex items-center gap-1 lg:flex-1">{label}
-                  {id === "locais" && <ChevronDown aria-hidden="true" className={cn("ml-auto hidden size-4 transition-transform motion-reduce:transition-none lg:block", showDirectory && "rotate-180")} />}
+    <div data-slot="portal-shell" className={cn(kiosk.shell, studentRail && kiosk.studentRail)} data-expanded={menuOpen}
+      data-preview={Boolean(previewTheme)}
+      data-theme={previewTheme ?? (lightTheme ? "light" : "dark")}
+      onKeyDown={(event) => { if (menuOpen && event.key === "Escape") dismissMenu(); }}>
+      <header className={kiosk.railHeader}>
+        {!previewTheme && <h1 className="sr-only">{companyName}</h1>}
+        {menuOpen && <span className={kiosk.brand}><EchoMindMark />EchoMind</span>}
+        <button type="button" ref={menuButton} className={kiosk.toggle}
+          aria-label={menuOpen ? "Fechar menu" : "Abrir menu"} aria-expanded={menuOpen}
+          aria-controls="portal-navigation" onClick={() => setMenuOpen(!menuOpen)}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" aria-hidden="true">
+            <path d="M14.8 4.5h5.6M3.6 12h16.8M3.6 19.5h5.6" />
+          </svg>
+        </button>
+      </header>
+
+      <nav id="portal-navigation" aria-label="Navegação principal" className={kiosk.rail}>
+        <div className={cn(kiosk.links, showShortcuts && kiosk.shortcuts)}>
+          {NAV_ITEMS.filter(({ id }) => !hiddenTabs?.includes(id)).map(({ id, label, icon: Icon, title, hint }) => (
+            <button key={id} type="button" className={kiosk.railButton}
+              title={menuOpen || showShortcuts ? undefined : label}
+              aria-label={showShortcuts ? label : undefined}
+              aria-describedby={showShortcuts ? `shortcut-${id}` : undefined}
+              aria-current={activeTab === id ? "page" : undefined}
+              onClick={() => {
+                setMenuOpen(false);
+                onTabChange(id);
+              }}>
+              <Icon aria-hidden="true" />
+              <span className={menuOpen ? kiosk.linkLabel : "sr-only"}>{label}</span>
+              {showShortcuts && (
+                <span id={`shortcut-${id}`} role="tooltip" className={kiosk.shortcutHint}>
+                  <strong>{title}</strong>
+                  <span>{hint}</span>
                 </span>
-              </Button>
-              {id === "locais" && isDesktop && <div id="portal-campus-directory" ref={placesDirectoryRef}
-                hidden={!showDirectory} className="mt-2 max-lg:hidden" />}
-            </div>
+              )}
+            </button>
           ))}
         </div>
       </nav>
 
-      <div className={cn("min-w-0", isPlacesTab ? styles.mapContent : "lg:ml-56")}>
-        <header className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-4 border-b border-border bg-card pb-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[calc(1rem+env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]", isPlacesTab && "max-lg:gap-y-2 max-lg:pb-2 max-lg:pt-[calc(0.5rem+env(safe-area-inset-top))]")}>
-          <EchoMindBrand className="text-lg leading-6 lg:hidden" />
-          <div className={cn("col-span-2 min-w-0 space-y-1 lg:col-span-1", isPlacesTab && "max-lg:space-y-0")}>
-            <p className={cn("text-xs leading-4 font-medium text-muted-foreground", isPlacesTab && "max-lg:hidden")}>Portal do estudante</p>
-            <h1 className={cn("text-2xl leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]", isPlacesTab && "max-lg:text-base max-lg:leading-5")}>{companyName}</h1>
-          </div>
-          <span className="col-start-2 row-start-1 inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 text-xs leading-4 font-medium text-success">
-            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />Assistente online
-          </span>
-        </header>
+      {!previewTheme && menuOpen && (
+        <footer className={kiosk.railFooter}>
+          <button type="button" className={kiosk.themeToggle} aria-label={themeLabel} title={themeLabel}
+            onClick={() => setLightTheme((light) => !light)}>
+            {lightTheme ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
+          </button>
+          {isChat && privacyLink}
+        </footer>
+      )}
 
-        <main className={cn("grid min-w-0",
-          isPlacesTab ? "min-h-0 lg:grid-rows-[minmax(0,1fr)]" : "gap-6 py-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))]",
-          activeTab === "chat" && "xl:grid-cols-[minmax(0,1fr)_288px]")}>
-          <div className="min-w-0">{children}</div>
-          {isPlacesTab && !isDesktop && <div id="portal-campus-directory" ref={placesDirectoryRef} className={styles.mobileDirectory} />}
-          {activeTab === "chat" ? <aside data-slot="portal-auxiliary" aria-label="Informações da instituição" className="hidden min-w-0 xl:block">{auxiliary}</aside> : null}
-        </main>
-        <footer className={cn("px-4 text-sm text-muted-foreground sm:px-6", isPlacesTab ? "py-3" : "pb-6")}><Link href={privacyHref} className="underline underline-offset-4">Privacidade e contato sobre dados pessoais</Link></footer>
-      </div>
-    </div>
-  );
-}
+      {!isPlacesTab ? (
+        <Content className={isChat ? kiosk.chatMain : kiosk.section}
+          onPointerDown={() => setMenuOpen(false)} onFocus={() => setMenuOpen(false)}>
+          {isChat ? children : (
+            <PublicEvents companyName={companyName} events={currentAgenda?.events ?? []}
+              publicSlug={previewTheme ? undefined : publicSlug}
+              loading={!currentAgenda && !unavailable} error={currentAgenda?.error || unavailable} />
+          )}
+        </Content>
+      ) : (
+        <div className={cn(kiosk.section, styles.mapContent)}
+          onPointerDown={() => setMenuOpen(false)} onFocus={() => setMenuOpen(false)}>
+          <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-4 border-b border-border bg-background pb-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[calc(1rem+env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] max-lg:gap-y-2 max-lg:pb-2 max-lg:pt-[calc(0.5rem+env(safe-area-inset-top))]">
+            <EchoMindBrand className="text-lg leading-6 lg:hidden" />
+            <div className="col-span-2 min-w-0 space-y-1 lg:col-span-1 max-lg:space-y-0">
+              <p className="text-xs leading-4 font-medium text-muted-foreground max-lg:hidden">Portal do estudante</p>
+              <p className="text-2xl leading-8 font-[650] tracking-[-0.7px] [overflow-wrap:anywhere] max-lg:text-base max-lg:leading-5">{companyName}</p>
+            </div>
+            <span className="col-start-2 row-start-1 inline-flex items-center gap-2 rounded-full bg-accent px-3 py-1.5 text-xs leading-4 font-medium text-accent-foreground">
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" />Assistente online
+            </span>
+          </header>
 
-export function PortalSectionHeading({ id, eyebrow, title, description, icon }: {
-  id: string;
-  eyebrow: string;
-  title: string;
-  description?: string;
-  icon?: ReactNode;
-}) {
-  return (
-    <div className="mb-6 flex items-center gap-3 text-foreground">
-      {icon ? <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-primary">{icon}</span> : null}
-      <div className="min-w-0 space-y-1">
-        <p className="text-sm leading-5 font-medium text-primary">{eyebrow}</p>
-        <h2 id={id} className="text-2xl leading-8 font-semibold tracking-tight">{title}</h2>
-        {description ? <p className="text-base leading-6 text-muted-foreground">{description}</p> : null}
-      </div>
+          {/* Como no painel administrativo: o mapa à esquerda e a lista de blocos à direita. */}
+          <Content className={styles.mapWorkspace}>
+            <section className={styles.mapPanel} aria-labelledby="places-title">
+              <h2 id="places-title" className="sr-only">Locais do campus</h2>
+              {publicSlug ? (
+                <PublicCampusNavigator publicSlug={publicSlug} directoryTarget={placesDirectory} map={map} />
+              ) : (
+                <p role={unavailable ? "alert" : "status"} className="p-4">{unavailable || "Carregando mapa do campus…"}</p>
+              )}
+            </section>
+            <div id="portal-campus-directory" ref={setPlacesDirectory} className={styles.directoryPanel} />
+          </Content>
+          {!previewTheme && <footer className="px-4 py-3 text-sm text-muted-foreground sm:px-6">{privacyLink}</footer>}
+        </div>
+      )}
     </div>
   );
 }

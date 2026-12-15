@@ -7,7 +7,7 @@ vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import { PlaceQrCode } from "./place-qr-code";
 import { toast } from "sonner";
-const props = { publicSlug: "universidade", placeType: "building" as const, publicCode: "stable-bloco", placeName: "Bloco A" };
+const props = { publicSlug: "universidade", placeType: "building" as const, publicCode: "stable-bloco", placeName: "Bloco A", onOpen: vi.fn() };
 beforeEach(() => {
   vi.clearAllMocks();
   toDataURL.mockResolvedValue("data:image/png;base64,qr");
@@ -20,8 +20,17 @@ describe("PlaceQrCode", () => {
     expect(await screen.findByRole("img", { name: "QR Code de Bloco A" })).toBeInTheDocument();
     expect(toDataURL).toHaveBeenCalledWith(url, expect.objectContaining({ width: 512, color: { dark: "#000000", light: "#ffffff" } }));
     expect(screen.getByLabelText("Link público do local")).toHaveValue(url);
-    expect(screen.getByRole("link", { name: "Abrir ficha" })).toHaveAttribute("href", url);
+    await userEvent.click(screen.getByRole("button", { name: "Abrir ficha" }));
+    expect(props.onOpen).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("link", { name: "Abrir ficha" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Baixar QR Code" })).toHaveAttribute("download", "local-stable-bloco.png");
+  });
+
+  it("permite consultar a ficha local mesmo quando não há endereço público configurado", async () => {
+    render(<PlaceQrCode {...props} publicSlug="" />);
+    await userEvent.click(screen.getByRole("button", { name: "Abrir ficha" }));
+    expect(props.onOpen).toHaveBeenCalledOnce();
+    expect(toDataURL).not.toHaveBeenCalled();
   });
 
   it("mudar o nome preserva o endereço codificado", async () => {

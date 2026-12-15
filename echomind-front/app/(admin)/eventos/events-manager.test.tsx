@@ -41,6 +41,7 @@ vi.mock("@/components/ui/calendar", () => ({
 }));
 
 import { EventsManager } from "./events-manager";
+import EventsPage from "./page";
 
 const createdEvent = {
   id: "event-1",
@@ -73,6 +74,20 @@ describe("EventsManager", () => {
     mocks.update.mockReset();
     mocks.remove.mockReset();
     mocks.toastError.mockReset();
+  });
+
+  it("mostra as informações e ações de cada evento no painel de largura completa", async () => {
+    mocks.list.mockResolvedValue([createdEvent]);
+    render(<EventsPage />);
+    const heading = screen.getByRole("heading", { name: "Eventos", level: 1 });
+    expect(heading.closest('[data-slot="page-container"]')).toHaveAttribute("data-variant", "wide");
+    const row = within(await screen.findByRole("article", { name: createdEvent.title }));
+    expect(row.getByText("Outro")).toBeInTheDocument();
+    expect(row.getByText("15/08/2099 – 17/08/2099")).toBeInTheDocument();
+    expect(row.getByText(createdEvent.course)).toBeInTheDocument();
+    expect(row.getByText(createdEvent.location)).toBeInTheDocument();
+    expect(row.getByRole("button", { name: `Editar ${createdEvent.title}` })).toBeEnabled();
+    expect(row.getByRole("button", { name: `Excluir ${createdEvent.title}` })).toBeEnabled();
   });
 
   it("não exibe publicação e salva o período e as novas URLs em uma única chamada", async () => {
@@ -269,9 +284,10 @@ describe("EventsManager", () => {
     expect(mocks.toastError).toHaveBeenCalledWith("Erro ao carregar eventos.");
   });
 
-  it("Escape fecha formulário e retorna foco ao botão de origem sem salvar", async () => {
+  it("abre com foco no título e Escape retorna ao botão de origem sem salvar", async () => {
     const user = userEvent.setup(); render(<EventsManager />); await screen.findByText("Nenhum evento encontrado.");
     const trigger = screen.getByRole("button", { name: "Novo evento" }); await user.click(trigger);
+    expect(screen.getByLabelText("Título")).toHaveFocus();
     await user.type(screen.getByLabelText("Título"), "Rascunho sintético"); await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); expect(trigger).toHaveFocus(); expect(mocks.create).not.toHaveBeenCalled();
   });

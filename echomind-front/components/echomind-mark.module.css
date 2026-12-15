@@ -1,0 +1,5 @@
+.symbol {
+  flex: none;
+  filter: contrast(1.1);
+  mix-blend-mode: multiply;
+}

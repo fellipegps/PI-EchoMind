@@ -13,6 +13,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import styles from "../knowledge-base.module.css";
 
 export function FaqTab() {
   const { faqs, loading, saveFaq, deleteFaq, toggleChatbotStatus } = useFaqs();
@@ -59,27 +60,19 @@ export function FaqTab() {
   };
 
   return (
-    <section className="min-w-0 space-y-6" aria-labelledby="faq-heading">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <h2 id="faq-heading" className="text-lg font-semibold">Perguntas frequentes</h2>
-          <p className="text-sm text-muted-foreground">Organize as respostas e escolha quais FAQs exibir no chatbot.</p>
+    <section className={styles.section} aria-label="Perguntas frequentes">
+      <div className={styles.sectionHeader}>
+        <div className={`relative ${styles.search}`}>
+          <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input id="faq-search" aria-label="Buscar por pergunta" placeholder="Digite parte da pergunta" value={search}
+            onChange={(event) => setSearch(event.target.value)} className="pl-10" />
         </div>
-        <Button onClick={(event) => openDialog(event.currentTarget)} className="shrink-0">
+        <Button onClick={(event) => openDialog(event.currentTarget)}>
           <Plus aria-hidden="true" />Nova FAQ
         </Button>
       </div>
 
-      <div className="max-w-xl space-y-2">
-        <Label htmlFor="faq-search">Buscar por pergunta</Label>
-        <div className="relative">
-          <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input id="faq-search" placeholder="Digite parte da pergunta" value={search}
-            onChange={(event) => setSearch(event.target.value)} className="pl-10" />
-        </div>
-      </div>
-
-      <Card className="min-w-0 py-0">
+      <Card className={styles.faqListCard}>
         <CardContent className="min-w-0 p-0">
           {loading ? (
             <div role="status" className="flex min-h-48 items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
@@ -94,14 +87,14 @@ export function FaqTab() {
               </p>
             </div>
           ) : (
-            <ul aria-label="Perguntas frequentes" className="divide-y divide-border">
+            <ul aria-label="Perguntas frequentes" className={styles.faqList}>
               {filteredFaqs.map((faq) => (
-                <li key={faq.id} className="grid min-w-0 gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:gap-6 md:p-6">
-                  <div className="min-w-0 space-y-3">
-                    <h3 className="text-base font-semibold whitespace-pre-wrap [overflow-wrap:anywhere]">{faq.question}</h3>
-                    <p className="text-sm leading-6 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{faq.answer}</p>
+                <li key={faq.id} className={styles.faqRow}>
+                  <div className={styles.faqText}>
+                    <h2>{faq.question}</h2>
+                    <p>{faq.answer}</p>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 xl:flex-col xl:items-end xl:justify-start">
+                  <div className={styles.faqActions}>
                     <Badge variant={faq.show_in_chatbot ? "default" : "secondary"}>
                       {faq.show_in_chatbot ? "No Chatbot" : "Oculta"}
                     </Badge>
@@ -130,7 +123,7 @@ export function FaqTab() {
       </Card>
 
       <Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
-        <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
+        <DialogContent showCloseButton={false} className={styles.dialog}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             dialogOrigin.current?.focus();
@@ -146,7 +139,7 @@ export function FaqTab() {
               </Button>
             </DialogClose>
           </div>
-          <form className="min-h-0 min-w-0 space-y-6 overflow-y-auto" aria-label="Formulário de FAQ" aria-busy={saving}
+          <form className={styles.dialogForm} aria-label="Formulário de FAQ" aria-busy={saving}
             onSubmit={(event) => { event.preventDefault(); void handleSave(); }}>
             <div className="space-y-2">
               <Label htmlFor="faq-question">Pergunta</Label>

@@ -21,6 +21,35 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("PlaceMediaManager", () => {
+  it("aceita fotos arrastadas e aguarda a confirmação antes de enviar", async () => {
+    const user = userEvent.setup();
+    api.upload.mockResolvedValue(photo);
+    render(<PlaceMediaManager {...props} />);
+    const file = new File(["imagem"], "entrada.webp", { type: "image/webp" });
+    const target = screen.getByRole("status");
+    const dataTransfer = { types: ["Files"], files: [file] };
+    fireEvent.dragOver(target, { dataTransfer });
+    expect(target).toHaveTextContent("Solte as fotos aqui");
+    fireEvent.drop(target, { dataTransfer });
+    expect(target).toHaveTextContent("entrada.webp");
+    expect(api.upload).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Enviar fotos" }));
+    await waitFor(() => expect(props.onChanged).toHaveBeenCalledOnce());
+    expect(api.upload).toHaveBeenCalledWith("campus", "building", "bloco", file, undefined);
+    expect(target).toHaveTextContent("Arraste as fotos para cá");
+  });
+
+  it("recusa formatos inválidos arrastados e mantém a seleção anterior", async () => {
+    const user = userEvent.setup();
+    render(<PlaceMediaManager {...props} />);
+    await user.upload(screen.getByLabelText("Adicionar fotos de referência"), new File(["x"], "foto.png", { type: "image/png" }));
+    const file = new File(["x"], "outro.pdf", { type: "application/pdf" });
+    fireEvent.drop(screen.getByRole("status"), { dataTransfer: { files: [file] } });
+    expect(toast.error).toHaveBeenCalledWith("Escolha fotos JPEG, PNG ou WebP de até 5 MiB cada.");
+    expect(screen.getByRole("status")).toHaveTextContent("foto.png");
+    expect(api.upload).not.toHaveBeenCalled();
+  });
+
   it("envia várias fotos sequencialmente com legenda no local correto", async () => {
     const user = userEvent.setup();
     api.upload.mockResolvedValue(photo);

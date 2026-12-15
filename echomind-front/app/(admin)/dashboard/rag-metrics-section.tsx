@@ -11,6 +11,8 @@ import type { RagMetricsData } from "@/lib/api";
 import { MetricCard } from "./metric-card";
 
 
+import styles from './dashboard.module.css';
+
 const SOURCE_LABELS: Array<[keyof RagMetricsData["source_types"], string]> = [
   ["faq", "FAQs"],
   ["event", "Eventos"],
@@ -64,11 +66,11 @@ export function RagMetricsSection() {
     return (
       <section aria-label="Métricas operacionais do RAG" role="status">
         <Skeleton className="h-8 w-56 max-w-full" />
-        <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
+        <div className={`mt-4 ${styles.metrics}`}>
+          <Skeleton className={`h-36 ${styles.skeleton}`} />
+          <Skeleton className={`h-36 ${styles.skeleton}`} />
+          <Skeleton className={`h-36 ${styles.skeleton}`} />
+          <Skeleton className={`h-36 ${styles.skeleton}`} />
         </div>
         <span className="sr-only">Carregando métricas do RAG...</span>
       </section>
@@ -77,7 +79,7 @@ export function RagMetricsSection() {
 
   if (failed) {
     return (
-      <Card role="alert" aria-label="Métricas operacionais do RAG" className="min-w-0 border-destructive">
+      <Card role="alert" aria-label="Métricas operacionais do RAG" className={styles.status}>
         <CardContent className="flex flex-col items-start gap-3">
           <p className="font-medium">Não foi possível carregar as métricas do RAG.</p>
           <p className="text-sm text-muted-foreground">
@@ -93,7 +95,7 @@ export function RagMetricsSection() {
 
   if (!data?.has_data) {
     return (
-      <Card aria-label="Métricas operacionais do RAG" className="min-w-0">
+      <Card aria-label="Métricas operacionais do RAG" className={styles.status}>
         <CardHeader>
           <CardTitle><h2>Saúde do RAG</h2></CardTitle>
         </CardHeader>
@@ -128,8 +130,8 @@ export function RagMetricsSection() {
   ];
 
   return (
-    <section aria-labelledby="rag-metrics-title" className="space-y-4">
-      <div>
+    <section aria-labelledby="rag-metrics-title" className={styles.health}>
+      <div className={styles.healthHeading}>
         <h2 id="rag-metrics-title" className="text-2xl font-semibold tracking-tight">
           Saúde do RAG
         </h2>
@@ -138,14 +140,14 @@ export function RagMetricsSection() {
         </p>
       </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
+      <div className={styles.metrics}>
         {operationalCards.map(({ label, value, icon }) => (
           <MetricCard key={label} label={label} value={value} icon={icon} tone={label === "Falhas operacionais" ? "destructive" : "primary"} />
         ))}
       </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
-        <Card className="min-w-0">
+      <div className={styles.panels}>
+        <Card className={styles.panel}>
           <CardHeader>
             <CardTitle><h3>Status das operações</h3></CardTitle>
           </CardHeader>
@@ -179,7 +181,7 @@ export function RagMetricsSection() {
           </CardContent>
         </Card>
 
-        <Card className="min-w-0">
+        <Card className={styles.panel}>
           <CardHeader>
             <CardTitle><h3>Tipos de fonte recuperados</h3></CardTitle>
           </CardHeader>

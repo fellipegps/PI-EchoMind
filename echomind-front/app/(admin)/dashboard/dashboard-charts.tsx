@@ -9,6 +9,8 @@ import type { TooltipContentProps } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DashboardData } from "@/lib/api";
 
+import styles from './dashboard.module.css';
+
 const axis = { fill: "var(--muted-foreground)", fontSize: 12 };
 const integer = (value: number) => value.toLocaleString("pt-BR");
 const compact = (value: number) => value.toLocaleString("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
@@ -30,8 +32,8 @@ const detailsClass = "rounded-lg text-sm [&_summary]:min-h-11 [&_summary]:cursor
 
 export function DashboardCharts({ daily_interactions, top_faqs }: Pick<DashboardData, "daily_interactions" | "top_faqs">) {
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
-      <Card className="min-w-0">
+    <div className={styles.panels}>
+      <Card className={styles.panel}>
         <CardHeader>
           <CardTitle><h2>Interações dos Últimos 7 Dias</h2></CardTitle>
           <CardDescription>Volume diário de perguntas recebidas</CardDescription>
@@ -67,7 +69,7 @@ export function DashboardCharts({ daily_interactions, top_faqs }: Pick<Dashboard
         </CardContent>
       </Card>
 
-      <Card className="min-w-0">
+      <Card className={styles.panel}>
         <CardHeader>
           <CardTitle><h2>FAQs Mais Acessadas</h2></CardTitle>
           <CardDescription>Perguntas com maior frequência de consulta</CardDescription>

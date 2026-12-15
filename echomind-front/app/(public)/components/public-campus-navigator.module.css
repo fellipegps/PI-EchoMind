@@ -33,7 +33,6 @@
 .destinationLink strong, .destinationLink small { display: block; line-height: 1.35; }
 .destinationLink strong { font-size: 13px; font-weight: 700; }
 .destinationLink small { margin-top: 2px; font-size: 11px; color: var(--muted-foreground); }
-.destinationLink > svg { color: var(--muted-foreground); }
 .destinationIcon {
   display: grid;
   place-items: center;
@@ -42,6 +41,33 @@
   border-radius: 9px;
   background: var(--sidebar-accent);
   color: var(--sidebar-accent-foreground);
+  font-size: 12px;
+  font-weight: 650;
+}
+.sheetLabel { display: inline-flex; align-items: center; gap: 2px; font-size: 14px; font-weight: 500; }
+
+/* No computador a lista segue o diretório do painel administrativo: linhas com código do bloco e "Ficha". */
+@media (min-width: 64rem) {
+  .directory { color: var(--card-foreground); }
+  .searchPanel { padding-block: 16px 10px; background: var(--card); }
+  .destinations { gap: 0; padding-bottom: 14px; }
+  .destination { border: 0; border-radius: 6px; background: transparent; }
+  .destination + .destination { border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent); border-radius: 0; }
+  .destinationLink { gap: 10px; min-height: 64px; padding: 6px 0; }
+  .destinationLink:hover { background: transparent; color: var(--primary); }
+  .destinationLink strong { font-size: 14px; font-weight: 500; }
+  .destinationLink small { font-size: 12px; }
+  .destinationIcon {
+    width: 34px;
+    height: 34px;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 10%, var(--card));
+    font-size: 13px;
+  }
+  .destinationLink:is(:hover, :focus-visible) .destinationIcon { background: var(--primary); color: var(--primary-foreground); }
+  .destinationLink > .sheetLabel { color: var(--foreground); }
+  .destinationLink > .sheetLabel svg { color: var(--foreground); }
+  .publishedDestination { margin-top: 8px; }
 }
 
 .mapPane {
@@ -84,7 +110,7 @@
   .publishedDestination { grid-column: span 2; background: var(--card); }
   .destinationLink { grid-template-columns: auto minmax(0, 1fr); gap: 6px; min-height: 52px; padding: 6px; }
   .destinationLink strong { font-size: 12px; }
-  .destinationLink small, .destinationLink > svg { display: none; }
+  .destinationLink small, .destinationLink > .sheetLabel { display: none; }
   .destinationIcon { width: 25px; height: 25px; border-radius: 6px; }
   .destinationIcon svg { width: 15px; height: 15px; }
 }

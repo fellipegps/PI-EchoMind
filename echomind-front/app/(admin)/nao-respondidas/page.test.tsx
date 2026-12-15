@@ -96,6 +96,19 @@ describe("Perguntas Não Respondidas", () => {
     await user.click(screen.getByRole("button", { name: "Pendentes (1)" }));
     expect(screen.getByText(pending.canonical_question)).toBeInTheDocument();
   });
+  it("distingue a fila sem pendências de uma busca sem resultados", async () => {
+    mocks.list.mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<UnansweredQuestions />);
+    await screen.findByText("Nenhuma pergunta pendente.");
+    expect(screen.getByRole("heading", { name: "Perguntas Não Respondidas" })).toBeInTheDocument();
+    expect(screen.getByRole("status").querySelector(".lucide-message-circle-check")).toHaveAttribute("aria-hidden", "true");
+
+    await user.type(screen.getByRole("textbox", { name: "Buscar por pergunta ou variação" }), "notas");
+    expect(screen.getByRole("status")).toHaveTextContent("Nenhum resultado para esta busca.");
+    expect(screen.getByRole("status").querySelector(".lucide-message-circle-check")).toBeNull();
+  });
+
   it("nomeia carga e conserva toast seguido de vazio em falha de carga", async () => {
     mocks.list.mockRejectedValue(new Error("falha sintética"));
     render(<UnansweredQuestions />);

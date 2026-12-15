@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
+import { ThemeProvider } from "@/components/theme-provider";
 import { SessionExpiredError } from "@/lib/authenticated-fetch";
 import AppLayout from "./layout";
 
@@ -12,9 +13,10 @@ const mocks = vi.hoisted(() => ({
   me: vi.fn(),
   logout: vi.fn(),
   replace: vi.fn(),
+  pathname: vi.fn(),
 }));
 const router = { replace: mocks.replace };
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: mocks.pathname }));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { onAuthStateChange: mocks.onChange } } }));
 vi.mock("@/lib/api", () => ({ authApi: { me: mocks.me, logout: mocks.logout } }));
 vi.mock("@/components/ui/sidebar", () => ({
@@ -22,7 +24,6 @@ vi.mock("@/components/ui/sidebar", () => ({
   SidebarTrigger: () => <button>Alternar navegação</button>,
 }));
 vi.mock("@/components/app-sidebar", () => ({ AppSidebar: () => <nav>Navegação de teste</nav> }));
-vi.mock("@/components/mode-toggle", () => ({ ModeToggle: () => <button>Alternar tema</button> }));
 
 function PageState() {
   const [value, setValue] = useState(0);
@@ -35,11 +36,45 @@ function emitAuthEvent(event: AuthChangeEvent, session: Partial<Session> | null)
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.pathname.mockReturnValue("/dashboard");
   mocks.me.mockResolvedValue({ id: "fixture" });
   mocks.onChange.mockReturnValue({ data: { subscription: { unsubscribe: mocks.unsubscribe } } });
 });
 
 describe("Estrutura administrativa e contrato de sessão", () => {
+  it("mantém a troca direta e o tema escolhido entre todas as páginas administrativas", async ({ onTestFinished }) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() }));
+    const root = document.documentElement;
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      localStorage.removeItem("theme");
+      root.classList.remove("light", "dark");
+      root.style.removeProperty("color-scheme");
+    });
+
+    const user = userEvent.setup();
+    const layout = () => (
+      <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+        <AppLayout><PageState /></AppLayout>
+      </ThemeProvider>
+    );
+    const { rerender } = render(layout());
+    const button = await screen.findByRole("button", { name: "Ativar tema escuro" });
+    await user.click(button);
+
+    for (const path of ["/base-de-conhecimento", "/nao-respondidas", "/agente", "/campi", "/eventos", "/configuracoes"]) {
+      mocks.pathname.mockReturnValue(path);
+      rerender(layout());
+      expect(screen.getByRole("button", { name: "Ativar tema claro" })).toBe(button);
+      expect(root).toHaveClass("dark");
+      await user.click(button);
+      expect(root).toHaveClass("light");
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      await user.click(button);
+      expect(root).toHaveClass("dark");
+    }
+  });
+
   it("aguarda autorização e conserva o estado da página durante a renovação", async () => {
     let resolveMe!: (user: { id: string }) => void;
     mocks.me.mockImplementationOnce(() => new Promise((resolve) => { resolveMe = resolve; }));

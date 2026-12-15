@@ -1,0 +1,85 @@
+/* Moldura das telas fora do painel (acesso, privacidade e fichas públicas):
+   a mesma moldura grafite e a superfície marfim arredondada do painel administrativo. */
+.frame {
+  --frame-gutter: clamp(12px, 4vw, 96px);
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  padding: clamp(16px, 4svh, 40px) var(--frame-gutter) clamp(16px, 3svh, 32px);
+  gap: clamp(16px, 3svh, 28px);
+  background: var(--frame);
+}
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  color: #FFFFF0;
+}
+.topbar [data-slot="echomind-brand"] { color: #FFFFF0; font-size: 1.25rem; }
+.topbar a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: #FFFFF0;
+  font-size: 14px;
+  text-decoration: none;
+  border: 1px solid color-mix(in srgb, #FFFFF0 25%, transparent);
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.topbar a:hover { background: #75C4B2; color: #262628; border-color: #75C4B2; }
+.topbar a:focus-visible { outline: 2px solid #75C4B2; outline-offset: 3px; }
+.topbar a svg { width: 16px; height: 16px; }
+
+.surface {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  margin-inline: auto;
+  padding: clamp(20px, 4vw, 48px);
+  border-radius: 20px;
+  background: var(--background);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+/* Topo fixo: a moldura ocupa a tela e a rolagem acontece dentro da superfície. */
+.frame[data-fixed-topbar] { height: 100svh; overflow: hidden; }
+.frame[data-fixed-topbar] .surface { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.surface[data-width="narrow"] {
+  flex: none;
+  max-width: 30rem;
+  margin-block: auto;
+}
+.surface[data-width="reading"] { max-width: 60rem; }
+.surface[data-width="wide"] { max-width: 76rem; }
+
+/* Tipografia dos textos longos, alinhada aos cabeçalhos das páginas do painel. */
+.prose { display: grid; gap: 28px; max-width: 46rem; }
+.prose h1 { font-size: clamp(24px, 3vw, 30px); line-height: 1.25; font-weight: 650; letter-spacing: -0.7px; }
+.prose h2 { font-size: 18px; line-height: 1.4; font-weight: 620; letter-spacing: -0.3px; }
+.prose section { display: grid; gap: 10px; padding-top: 22px; border-top: 1px solid var(--border); }
+.prose p { line-height: 1.7; }
+.prose a { color: var(--primary); text-decoration: underline; text-underline-offset: 4px; }
+.prose a:hover { color: var(--primary-hover); }
+.lead { color: var(--muted-foreground); font-size: 14px; }
+.note {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.footer {
+  color: color-mix(in srgb, #FFFFF0 75%, transparent);
+  font-size: 13px;
+  text-align: center;
+}
+.footer a { color: #FFFFF0; text-decoration: underline; text-underline-offset: 4px; }
+
+@media (width < 48rem) {
+  .surface { border-radius: 16px; }
+}

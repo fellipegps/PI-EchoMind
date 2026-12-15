@@ -1,0 +1,17 @@
+.toggle {
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+}
+.toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .toggle svg {
+    transition: transform 150ms ease-out;
+  }
+  .toggle:hover svg {
+    transform: translateY(-1px) scale(1.08);
+  }
+}

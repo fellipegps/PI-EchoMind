@@ -1,26 +1,15 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import {
-  Sparkles,
-} from "lucide-react";
 
 import { publicPortalApi, streamPublicChat, submitPublicFeedback, submitPublicUnanswered } from "@/lib/api";
-import type { ChatTurn, PublicEvent, PublicFaq } from "@/lib/api";
+import type { ChatTurn, PublicFaq } from "@/lib/api";
 import { geoCampusApi } from "@/lib/geocampus-api";
 
-import { PublicCampusNavigator, type PublicMapResult } from "./public-campus-navigator";
-import { PortalSectionHeading, PortalShell, type PortalTabId as TabId } from "./public-portal-shell";
-import styles from "./public-portal.module.css";
+import type { PublicMapResult } from "./public-campus-navigator";
+import { PortalShell, type PortalTabId as TabId } from "./public-portal-shell";
 
-import { ChatAuxiliary, PublicChat, type ChatMessage } from "./public-chat";
-import { PublicEvents } from "./public-events";
-
-const INITIAL_MESSAGE: ChatMessage = {
-  id: 1,
-  role: "assistant",
-  content: "Olá! Sou o assistente acadêmico. Como posso ajudar você hoje?",
-};
+import { PublicChat, type ChatMessage } from "./public-chat";
 
 type PublicPortalProps = {
   publicSlug?: string;
@@ -30,24 +19,20 @@ type PublicPortalProps = {
 export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPortalProps) {
   const [selectedTab, setSelectedTab] = useState<TabId>(initialTab);
   const [campusMap, setCampusMap] = useState<PublicMapResult | null>(null);
-  const [placesDirectory, setPlacesDirectory] = useState<HTMLDivElement | null>(null);
   const normalizedSlug = publicSlug.trim();
   const privacyHref = `/p/${encodeURIComponent(normalizedSlug)}/privacidade`;
   const [companyName, setCompanyName] = useState("Portal Acadêmico");
   const [faqs, setFaqs] = useState<PublicFaq[]>([]);
-  const [events, setEvents] = useState<PublicEvent[]>([]);
-  const [eventsLoading, setEventsLoading] = useState(Boolean(normalizedSlug));
-  const [eventsError, setEventsError] = useState("");
   const [portalLoading, setPortalLoading] = useState(Boolean(normalizedSlug));
   const [portalError, setPortalError] = useState(
     normalizedSlug ? "" : "Link inválido. Solicite à instituição o endereço correto do portal."
   );
-  const [messages, setMessages] = useState<ChatMessage[]>([INITIAL_MESSAGE]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [chatError, setChatError] = useState("");
   const [sending, setSending] = useState(false);
   const [waitingForFirstToken, setWaitingForFirstToken] = useState(false);
-  const nextMessageId = useRef(2);
+  const nextMessageId = useRef(1);
   const firstToken = useRef(true);
   const submittingHandoffs = useRef(new Set<number>());
   const submittingFeedback = useRef(new Set<number>());
@@ -57,6 +42,14 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
   // Sem campus ativo publicado, a aba Locais some; se a consulta falhar, ela fica para mostrar o erro.
   const hasPlaces = !currentMap?.data || currentMap.data.campuses.some((campus) => campus.active);
   const activeTab: TabId = selectedTab === "locais" && !hasPlaces ? "chat" : selectedTab;
+
+  // Mantém ?tab= igual à aba aberta, para que recarregar a página volte à mesma aba.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (activeTab === "chat") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", activeTab);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  }, [activeTab]);
 
   useEffect(() => {
     if (!normalizedSlug) return;
@@ -72,16 +65,8 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
     if (!normalizedSlug) return;
     publicPortalApi
       .listFaqs(normalizedSlug)
-      .then((items) => setFaqs(items.slice(0, 4)))
+      .then((items) => setFaqs(items.filter((faq) => faq.question.trim()).slice(0, 4)))
       .catch(() => setFaqs([]));
-    publicPortalApi
-      .listEvents(normalizedSlug)
-      .then(setEvents)
-      .catch(() => {
-        setEvents([]);
-        setEventsError("Não foi possível carregar os eventos agora.");
-      })
-      .finally(() => setEventsLoading(false));
     publicPortalApi
       .getInstitution(normalizedSlug)
       .then((institution) => {
@@ -98,7 +83,7 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
     if (chatScroll.current) {
       chatScroll.current.scrollTop = chatScroll.current.scrollHeight;
     }
-  }, [messages, sending]);
+  }, [activeTab, messages, sending]);
 
   const appendMessage = (role: ChatMessage["role"], content: string) => {
     const id = nextMessageId.current++;
@@ -116,7 +101,7 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
 
     // Trocas anteriores (sem a saudação) ajudam a IA com perguntas de seguimento.
     const history: ChatTurn[] = messages
-      .filter((message) => message.id !== INITIAL_MESSAGE.id && message.content.trim())
+      .filter((message) => message.content.trim())
       .map((message) => ({ role: message.role, content: message.content }));
 
     setInput("");
@@ -214,46 +199,21 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
     void sendQuestion();
   };
 
+  const blocked = sending || portalLoading || Boolean(portalError);
+
   return (
-    <div>
-      <PortalShell activeTab={activeTab} onTabChange={setSelectedTab} companyName={companyName} privacyHref={privacyHref}
-        hiddenTabs={hasPlaces ? undefined : ["locais"]}
-        placesDirectoryRef={setPlacesDirectory}
-        auxiliary={<ChatAuxiliary faqs={faqs} events={events} eventsLoading={eventsLoading} eventsError={eventsError}
-          disabled={sending || portalLoading || Boolean(portalError)} onQuestion={(question) => void sendQuestion(question)}
-          onEvents={() => setSelectedTab("eventos")} />}>
-          {activeTab === "chat" && (
-            <section className={styles.panel} aria-labelledby="chat-title">
-              <PortalSectionHeading id="chat-title" eyebrow="Atendimento digital" title="Como podemos ajudar?" icon={<Sparkles className="size-5" />} />
-
-              <PublicChat messages={messages} scrollRef={chatScroll} input={input} onInput={setInput}
-                onSubmit={submitChat} onQuestion={(question) => void sendQuestion(question)} faqs={faqs}
-                sending={sending} waitingForFirstToken={waitingForFirstToken}
-                blocked={sending || portalLoading || Boolean(portalError)} portalLoading={portalLoading}
-                portalError={portalError} chatError={chatError}
-                onHandoff={id => void sendHandoff(id)}
-                onDeclineHandoff={id => changeHandoff(id, { status: "declined", token: "", error: undefined })}
-                onFeedback={(id, helpful) => void sendFeedback(id, helpful)}
-                onPlaces={hasPlaces ? () => setSelectedTab("locais") : undefined} />
-            </section>
-          )}
-
-          {activeTab === "eventos" && (
-            <section className={styles.panel} aria-labelledby="events-title">
-              <PortalSectionHeading id="events-title" eyebrow="Agenda" title="Próximos eventos" description="Atividades para aprender, conectar e participar." />
-              <PublicEvents events={events} loading={eventsLoading} error={eventsError} />
-            </section>
-          )}
-
-          {activeTab === "locais" && (
-            <section className={styles.mapPanel} aria-labelledby="places-title">
-              <h2 id="places-title" className="sr-only">Locais do campus</h2>
-
-              <PublicCampusNavigator publicSlug={normalizedSlug} directoryTarget={placesDirectory}
-                map={normalizedSlug ? currentMap : undefined} />
-            </section>
-          )}
-      </PortalShell>
-    </div>
+    <PortalShell activeTab={activeTab} onTabChange={setSelectedTab} companyName={companyName} privacyHref={privacyHref}
+      publicSlug={normalizedSlug} hiddenTabs={hasPlaces ? undefined : ["locais"]}
+      map={normalizedSlug ? currentMap : undefined}>
+      <PublicChat messages={messages} scrollRef={chatScroll} input={input} onInput={setInput}
+        onSubmit={submitChat} onQuestion={(question) => void sendQuestion(question)} faqs={faqs}
+        sending={sending} waitingForFirstToken={waitingForFirstToken}
+        blocked={blocked} portalLoading={portalLoading}
+        portalError={portalError} chatError={chatError}
+        onHandoff={id => void sendHandoff(id)}
+        onDeclineHandoff={id => changeHandoff(id, { status: "declined", token: "", error: undefined })}
+        onFeedback={(id, helpful) => void sendFeedback(id, helpful)}
+        onPlaces={hasPlaces ? () => setSelectedTab("locais") : undefined} />
+    </PortalShell>
   );
 }

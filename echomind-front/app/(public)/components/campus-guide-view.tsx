@@ -14,7 +14,9 @@ const satelliteTiles = CAMPUS_SATELLITE_TILE_URL && CAMPUS_SATELLITE_TILE_ATTRIB
   ? { url: CAMPUS_SATELLITE_TILE_URL, attribution: CAMPUS_SATELLITE_TILE_ATTRIBUTION }
   : undefined;
 
-export function CampusGuideView({ modelKey, origin, placeLinks, places, showUnlinked, focusRequest, onUnavailable, onManagePlace }: {
+export type MapSelection = { id: string; close: () => void };
+
+export function CampusGuideView({ modelKey, origin, placeLinks, places, showUnlinked, focusRequest, onUnavailable, onSelectPlace }: {
   modelKey: string;
   origin?: [number, number];
   placeLinks: Record<string, string>;
@@ -22,7 +24,7 @@ export function CampusGuideView({ modelKey, origin, placeLinks, places, showUnli
   showUnlinked: boolean;
   focusRequest: { id: string } | null;
   onUnavailable: () => void;
-  onManagePlace?: (id: string) => void;
+  onSelectPlace?: (selection: MapSelection | null) => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const guide = useRef<ReturnType<typeof mountCampusGuide> | null>(null);
@@ -33,18 +35,18 @@ export function CampusGuideView({ modelKey, origin, placeLinks, places, showUnli
     if (!element) return;
     element.innerHTML = campusGuideMarkup;
     const mounted = mountCampusGuide(element, { satelliteTiles, placeLinks, places, modelKey, origin, showUnlinked,
-      onUnavailable, managePlace: onManagePlace, initialView: view.current, onViewChange: (mode: string) => { view.current = mode; } });
+      onUnavailable, onSelectPlace, initialView: view.current, onViewChange: (mode: string) => { view.current = mode; } });
     guide.current = mounted;
     return () => {
       guide.current = null;
       mounted.destroy();
       element.replaceChildren();
     };
-  }, [modelKey, origin, placeLinks, places, showUnlinked, onUnavailable, onManagePlace]);
+  }, [modelKey, origin, placeLinks, places, showUnlinked, onUnavailable, onSelectPlace]);
 
   useEffect(() => {
     if (focusRequest) {
-      container.current?.scrollIntoView({ block: "nearest" });
+      container.current?.scrollIntoView?.({ block: "nearest" });
       guide.current?.open(focusRequest.id);
     }
   }, [focusRequest, modelKey, places]);

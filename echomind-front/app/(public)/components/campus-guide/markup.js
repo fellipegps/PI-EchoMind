@@ -14,7 +14,6 @@ export const campusGuideMarkup = `
       <ul id="map-detail-labs" aria-label="Locais internos" hidden></ul>
       <div id="map-detail-photos"></div>
       <a id="public-place-link" class="public-place-link">Abrir ficha completa</a>
-      <button id="manage-map-place" class="public-place-link" type="button" hidden>Editar neste painel</button>
     </section>
     <div class="map-top">
       <div class="view-switch" role="group" aria-label="Vista do mapa">
@@ -56,6 +55,5 @@ export const campusGuideMarkup = `
   <p>Arraste para girar. Use a roda do mouse ou o gesto de pinça para aproximar. Arraste com o botão direito ou com dois dedos para se deslocar. Selecione um prédio para ver sua fachada de perto.</p>
   <p>Em Satélite, arraste para mover o mapa e selecione os mesmos balões. A imagem aérea precisa de conexão com a internet.</p>
   <p>A base cartográfica é do OpenStreetMap. As fachadas e alturas são ilustrativas. Algumas divisões entre blocos e posições são aproximadas e os acessos marcados precisam de conferência.</p>
-  <ul id="about-sources"></ul>
 </dialog>
 `;

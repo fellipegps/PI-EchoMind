@@ -199,7 +199,6 @@
   .map-detail li + li { margin-top: 4px; }
   .map-detail button { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border: 0; border-radius: 7px; background: var(--accent); color: var(--primary); }
   .map-detail button svg { width: 17px; height: 17px; }
-  .map-detail .public-place-link:is(button) { width: auto; min-height: 36px; padding-inline: 10px; }
   .map-space-description { display: block; color: var(--muted-foreground); }
   .entry-pin {
     z-index: 3;
@@ -239,9 +238,12 @@
     .map-top, .map-dock { inset-inline: 10px; }
     .map-top { top: 10px; }
     .map-dock { bottom: 18px; gap: 8px; }
-    .map-detail { left: 10px; right: 62px; top: auto; bottom: 68px; width: auto; max-width: none; max-height: calc(100% - 128px); }
-    .map-tools { gap: 5px; }
-    .tool-group button { width: 43px; height: 40px; }
+    .map-detail { left: 10px; right: 10px; top: auto; bottom: 104px; width: auto; max-width: none; max-height: calc(100% - 172px); }
+    /* No celular a coluna de controles invadia a bússola: os grupos viram uma fileira no rodapé. */
+    .map-tools { grid-auto-flow: column; gap: 5px; }
+    .tool-group { grid-auto-flow: column; }
+    .tool-group button + button { border-top: 0; border-left: 1px solid var(--border); }
+    .tool-group button { width: 41px; height: 40px; }
     .tool-group svg { width: 17px; height: 17px; }
     .compass { width: 45px; min-height: 43px; }
     .map-credit { padding: 5px 7px; font-size: 10px; }

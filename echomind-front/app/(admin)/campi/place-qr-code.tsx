@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-type Props = { publicSlug: string; placeType: PlaceType; publicCode: string; placeName: string };
+type Props = { publicSlug: string; placeType: PlaceType; publicCode: string; placeName: string; onOpen: () => void };
 
-export function PlaceQrCode({ publicSlug, placeType, publicCode, placeName }: Props) {
+export function PlaceQrCode({ publicSlug, placeType, publicCode, placeName, onOpen }: Props) {
   const href = publicSlug && publicCode ? publicPlaceHref(publicSlug, placeType, publicCode) : "";
   const [qr, setQr] = useState({ href: "", url: "", image: "", error: "" });
   const current = qr.href === href ? qr : { url: "", image: "", error: "" };
@@ -61,9 +61,12 @@ export function PlaceQrCode({ publicSlug, placeType, publicCode, placeName }: Pr
   };
 
   return (
-    <section aria-label={"QR Code de " + placeName} className="min-w-0 space-y-4 rounded-lg border border-border p-4 sm:p-5">
+    <section aria-label={"QR Code de " + placeName} className="flex min-w-0 flex-col gap-4 rounded-lg border border-border p-4 sm:p-5">
       <h3 className="font-medium">Ficha pública do local</h3>
-      {!href ? <p role="status" className="text-sm">Abra Configurações e confira o endereço público da instituição para gerar o QR Code.</p> : <>
+      {!href ? <>
+        <p role="status" className="text-sm">Abra Configurações e confira o endereço público da instituição para gerar o QR Code.</p>
+        <Button type="button" variant="outline" className="self-start" onClick={onOpen}>Abrir ficha</Button>
+      </> : <>
         <div className="min-w-0 space-y-2">
           <Label htmlFor={"place-link-" + publicCode}>Link público do local</Label>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
@@ -72,13 +75,13 @@ export function PlaceQrCode({ publicSlug, placeType, publicCode, placeName }: Pr
           </div>
         </div>
         {current.error && <p role="alert" className="text-sm text-destructive">{current.error}</p>}
-        {current.image ? <div className="grid place-items-center rounded-md bg-muted/40 p-4">
+        {current.image ? <div className="m-auto w-fit max-w-full rounded-xl bg-muted/40 p-3">
           <Image src={current.image} width={160} height={160} unoptimized alt={"QR Code de " + placeName} className="h-auto max-w-full rounded-md border bg-white p-2" />
         </div> : !current.error && <p role="status" className="text-sm">Gerando QR Code...</p>}
         <div className="flex flex-wrap justify-center gap-2">
           <Button disabled={!current.image} onClick={print}><Printer aria-hidden="true" className="size-4" />Imprimir QR Code</Button>
           {current.image && <Button asChild variant="outline"><a href={current.image} download={"local-" + publicCode + ".png"}><Download aria-hidden="true" className="size-4" />Baixar QR Code</a></Button>}
-          {current.url && <Button asChild variant="outline"><a href={current.url} target="_blank" rel="noopener noreferrer">Abrir ficha</a></Button>}
+          <Button type="button" variant="outline" onClick={onOpen}>Abrir ficha</Button>
         </div>
       </>}
     </section>

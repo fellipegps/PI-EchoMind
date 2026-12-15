@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -61,10 +61,14 @@ describe("DashboardPage", () => {
     expect(screen.getAllByText("—")).toHaveLength(4);
     expect(screen.queryByText("0%")).not.toBeInTheDocument();
     expect(screen.getAllByText("Nenhum dado disponível ainda.")).toHaveLength(2);
-    expect(await screen.findByText("Não foi possível carregar as métricas do RAG.")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Saúde" }));
+    await waitFor(() => expect(screen.getByText("Não foi possível carregar as métricas do RAG.")).toBeVisible());
     expect(screen.queryByText(/detalhe interno/)).not.toBeInTheDocument();
     expect(screen.queryByText("1.284")).not.toBeInTheDocument();
-    await user.click(screen.getAllByRole("button", { name: "Tentar novamente" })[0]);
+    await user.click(screen.getByRole("tab", { name: "Insights" }));
+    const failure = await screen.findByText(/Não foi possível carregar os indicadores do atendimento/);
+    await waitFor(() => expect(failure).toBeVisible());
+    await user.click(within(failure.parentElement!).getByRole("button", { name: "Tentar novamente" }));
     expect(await screen.findByText("1.234.567.890")).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledTimes(2);
   });
@@ -77,14 +81,54 @@ describe("DashboardPage", () => {
   });
 
   it("mantém os indicadores disponíveis durante carregamento e falha RAG", async () => {
+    const user = userEvent.setup();
     let reject!: (error: Error) => void;
     api.getRagMetrics.mockReturnValue(new Promise((_, rejectPromise) => { reject = rejectPromise; }));
     render(<DashboardPage />);
     expect(await screen.findByText("1.234.567.890")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Carregando métricas do RAG...");
+    await user.click(screen.getByRole("tab", { name: "Saúde" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Carregando métricas do RAG...");
     await act(async () => reject(new Error("interno")));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(screen.getByText("1.234.567.890")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Insights" }));
+    await waitFor(() => expect(screen.getByText("1.234.567.890")).toBeVisible());
     expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("alterna as abas por teclado sem repetir consultas e conserva os detalhes de Insights", async () => {
+    const user = userEvent.setup();
+    render(<DashboardPage />);
+    expect(await screen.findByText("1.234.567.890")).toBeVisible();
+    await screen.findByText("Nenhuma métrica operacional nos últimos 30 dias.");
+
+    const insights = screen.getByRole("tab", { name: "Insights" });
+    const health = screen.getByRole("tab", { name: "Saúde" });
+    expect(insights).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "Insights" })).toBeVisible();
+    expect(screen.queryByRole("tabpanel", { name: "Saúde" })).not.toBeInTheDocument();
+
+    const summary = screen.getByText("Ver perguntas completas e consultas");
+    await user.click(summary);
+    expect(screen.getByText(question)).toBeVisible();
+    await user.click(insights);
+    await user.keyboard("{ArrowRight}");
+
+    expect(health).toHaveFocus();
+    await waitFor(() => expect(health).toHaveAttribute("aria-selected", "true"));
+    expect(screen.getByRole("tabpanel", { name: "Saúde" })).toBeVisible();
+    expect(screen.queryByRole("tabpanel", { name: "Insights" })).not.toBeInTheDocument();
+    expect(screen.getByText("Nenhuma métrica operacional nos últimos 30 dias.")).toBeVisible();
+    expect(screen.getByText("1.234.567.890")).not.toBeVisible();
+
+    await user.keyboard("{ArrowLeft}");
+    expect(insights).toHaveFocus();
+    await waitFor(() => expect(insights).toHaveAttribute("aria-selected", "true"));
+    expect(screen.getByRole("tabpanel", { name: "Insights" })).toBeVisible();
+    expect(summary.parentElement).toHaveAttribute("open");
+    expect(screen.getByText(question)).toBeVisible();
+    expect(screen.getByText("1.234.567.890")).toBeVisible();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.getRagMetrics).toHaveBeenCalledTimes(1);
+    expect(api.getRagMetrics).toHaveBeenCalledWith(30);
   });
 });

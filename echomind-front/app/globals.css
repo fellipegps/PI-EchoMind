@@ -53,86 +53,90 @@
   --radius-4xl: calc(var(--radius) + 16px);
 }
 
-/* DS-00 v1.0: the semantic palette is shared by every migrated consumer. */
+/* Paleta EchoMind (design novo): marfim, grafite e verde-petróleo.
+   Ela é a base de todas as telas; os módulos do painel e do portal só refinam superfícies. */
 :root {
   --radius: 0.75rem;
-  --background: #F8FAFC;
-  --foreground: #0F172A;
-  --card: #FFFFFF;
+  --background: #FFFFF0;
+  --foreground: #262628;
+  --card: #FFFFF0;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: #0B57D0;
-  --primary-foreground: #FFFFFF;
-  --primary-hover: #083E98;
-  --secondary: #F1F5F9;
-  --secondary-foreground: var(--foreground);
-  --muted: var(--secondary);
-  --muted-foreground: #475569;
-  --accent: var(--secondary);
-  --accent-foreground: var(--foreground);
-  --border: #CBD5E1;
-  --input: var(--border);
-  --ring: var(--primary);
-  --success: #047857;
-  --success-foreground: #FFFFFF;
+  --primary: #32786E;
+  --primary-foreground: #FFFFF0;
+  --primary-hover: color-mix(in srgb, #32786E 82%, #262628);
+  --secondary: color-mix(in srgb, #505050 10%, #FFFFF0);
+  --secondary-foreground: #505050;
+  --muted: color-mix(in srgb, #505050 8%, #FFFFF0);
+  --muted-foreground: #505050;
+  --accent: color-mix(in srgb, #75C4B2 22%, #FFFFF0);
+  --accent-foreground: #262628;
+  --border: color-mix(in srgb, #505050 25%, #FFFFF0);
+  --input: color-mix(in srgb, #505050 65%, #FFFFF0);
+  --ring: #32786E;
+  --success: #32786E;
+  --success-foreground: #FFFFF0;
   --warning: #B45309;
-  --warning-foreground: #FFFFFF;
-  --destructive: #DC2626;
-  --destructive-foreground: #FFFFFF;
+  --warning-foreground: #FFFFF0;
+  --destructive: #B91C1C;
+  --destructive-foreground: #FFFFF0;
   --sidebar: var(--card);
   --sidebar-foreground: var(--foreground);
-  --sidebar-accent: #E8F0FE;
-  --sidebar-accent-foreground: var(--primary);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
   --chart-1: var(--primary);
-  --chart-2: var(--success);
+  --chart-2: #75C4B2;
   --chart-3: var(--warning);
-  --chart-4: #7C3AED;
-  --chart-5: #0369A1;
+  --chart-4: #505050;
+  --chart-5: #1E554D;
+  /* Moldura grafite que envolve o conteúdo no painel e nas telas de acesso. */
+  --frame: #262628;
 }
 
 .dark {
-  --background: #020617;
-  --foreground: #F8FAFC;
-  --card: #0F172A;
+  --background: #262628;
+  --foreground: #FFFFF0;
+  --card: #39393C;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: #60A5FA;
-  --primary-foreground: #0F172A;
-  --primary-hover: #93C5FD;
-  --secondary: #1E293B;
+  --primary: #75C4B2;
+  --primary-foreground: #262628;
+  --primary-hover: #94D4C6;
+  --secondary: #464649;
   --secondary-foreground: var(--foreground);
-  --muted: var(--secondary);
-  --muted-foreground: #CBD5E1;
-  --accent: var(--secondary);
+  --muted: var(--card);
+  --muted-foreground: #C9C9C1;
+  --accent: color-mix(in srgb, #75C4B2 18%, #39393C);
   --accent-foreground: var(--foreground);
-  --border: #475569;
-  --input: var(--border);
-  --ring: #93C5FD;
-  --success: #34D399;
-  --success-foreground: #022C22;
+  --border: #555558;
+  --input: #92928D;
+  --ring: #75C4B2;
+  --success: #75C4B2;
+  --success-foreground: #262628;
   --warning: #FBBF24;
-  --warning-foreground: #451A03;
-  --destructive: #F87171;
-  --destructive-foreground: #450A0A;
+  --warning-foreground: #262628;
+  --destructive: #FCA5A5;
+  --destructive-foreground: #262628;
   --sidebar: var(--card);
   --sidebar-foreground: var(--foreground);
-  --sidebar-accent: var(--secondary);
-  --sidebar-accent-foreground: #93C5FD;
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
   --chart-1: var(--primary);
-  --chart-2: var(--success);
+  --chart-2: #32786E;
   --chart-3: var(--warning);
-  --chart-4: #C4B5FD;
-  --chart-5: #7DD3FC;
+  --chart-4: #C9C9C1;
+  --chart-5: #94D4C6;
+  --frame: #19191B;
 }
 
 @layer base {

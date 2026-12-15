@@ -1,0 +1,38 @@
+/* Cartões de Configurações no padrão dos painéis da Base de Conhecimento:
+   cabeçalho grafite, corpo marfim, cantos de 10px e sem sombra. */
+.settings { display: grid; min-width: 0; gap: 24px; }
+.settings [data-slot="card"] {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  box-shadow: none;
+}
+.settings [data-slot="card-header"] {
+  --muted-foreground: #FFFFF0;
+  --foreground: #FFFFF0;
+  gap: 8px;
+  padding: 22px 24px;
+  background: var(--list-surface);
+  color: var(--foreground);
+}
+.settings [data-slot="card-header"] h2,
+.settings [data-slot="card-title"] { font-size: 16px; line-height: 1.5; font-weight: 600; }
+.settings [data-slot="card-header"] svg { color: #75C4B2; }
+.settings [data-slot="card-description"],
+.settings [data-slot="card-header"] p { max-width: 110ch; font-size: 13px; line-height: 1.7; }
+.settings [data-slot="card-content"] { padding: 24px; }
+.settings [data-slot="card-footer"] {
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  background: transparent;
+}
+.settings legend { color: var(--foreground); font-size: 14px; font-weight: 600; }
+.settings [data-slot="button"],
+.settings [data-slot="input"],
+.settings [data-slot="textarea"],
+.settings select { border-radius: 8px; box-shadow: none; }
+.settings [data-slot="input"],
+.settings select { min-height: 44px; }

@@ -1,18 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
-import { ModeToggle } from "@/components/mode-toggle";
+import { EchoMindMenuIcon } from "@/components/echomind-menu-icon";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
 import { authApi } from "@/lib/api";
 import { SessionExpiredError } from "@/lib/authenticated-fetch";
 import { supabase } from "@/lib/supabase";
+import { DashboardThemeToggle } from "./dashboard/dashboard-theme-toggle";
+
+import styles from './dashboard-shell.module.css';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [authStatus, setAuthStatus] = useState<"checking" | "error" | "ready">("checking");
   const [attempt, setAttempt] = useState(0);
 
@@ -90,15 +94,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <SidebarProvider>
-      <div className="flex min-h-svh w-full min-w-0">
-        <AppSidebar />
-        <main className="flex min-w-0 flex-1 flex-col bg-background text-foreground">
-          <div className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4 md:px-6" aria-label="Cabeçalho administrativo">
-            <SidebarTrigger className="size-11 shrink-0" aria-label="Alternar navegação" />
-            <span className="min-w-0 text-sm leading-5 text-muted-foreground">Painel administrativo</span>
-            <div className="ml-auto"><ModeToggle /></div>
+      <div className={`flex min-h-svh w-full min-w-0 ${styles.shell}`}>
+        <AppSidebar appearance="dashboard" />
+        <main className={`flex min-w-0 flex-1 flex-col bg-background text-foreground ${styles.main}`}>
+          <div className={styles.toolbar} aria-label="Cabeçalho administrativo">
+            <SidebarTrigger className="size-11 md:hidden" aria-label="Alternar navegação">
+              <EchoMindMenuIcon />
+            </SidebarTrigger>
+            <div className="ml-auto flex">
+              <DashboardThemeToggle />
+            </div>
           </div>
-          {children}
+          <div key={pathname} className={styles.pageTransition}>{children}</div>
         </main>
       </div>
     </SidebarProvider>

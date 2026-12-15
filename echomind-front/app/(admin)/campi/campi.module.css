@@ -1,0 +1,262 @@
+:global(html):has(.page) { scrollbar-gutter: stable; }
+
+.page .manager { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.manager > :is([role="status"], [role="alert"]) {
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.manager > [role="alert"] { border-left: 3px solid var(--destructive); }
+.manager input[type="checkbox"] { accent-color: var(--primary); width: 16px; height: 16px; }
+.manager :is(select, [data-slot="input"], [data-slot="textarea"], [data-slot="button"], .shortcut):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* O seletor e a ação ocupam exatamente a coluna do diretório. */
+.campusBar, .workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(330px, 30%, 410px);
+  gap: 16px;
+}
+.summary, .summary li, .rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.campusBar { align-items: center; padding-top: 6px; }
+.manager .heading { margin: 0; }
+.summary {
+  gap: 6px 18px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.summary li { gap: 6px; }
+.summary svg { width: 16px; height: 16px; color: var(--primary); }
+.tools { display: flex; min-width: 0; gap: 10px; }
+.tools:empty { display: none; }
+.tools > [data-slot="button"] svg { width: 18px; height: 18px; }
+.campusPicker, .search { position: relative; min-width: 0; }
+.campusPicker { flex: 1; }
+.campusPicker svg, .search svg {
+  position: absolute;
+  pointer-events: none;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
+}
+.campusPicker svg:last-child { left: auto; right: 12px; width: 16px; }
+.campusPicker select {
+  appearance: none;
+  width: 100%;
+  min-height: 44px;
+  text-overflow: ellipsis;
+  padding: 0 38px 0 42px;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 14px;
+  cursor: pointer;
+}
+.campusPicker select:disabled { cursor: not-allowed; opacity: 0.65; }
+
+/* O mapa e a lista compartilham a altura disponível no painel administrativo. */
+.workspace {
+  --campus-map-height: clamp(510px, 100svh - var(--dashboard-top, 0px) - 204px, 960px);
+  scroll-margin-top: 16px;
+}
+.viewer, .sidePanel {
+  min-width: 0;
+  height: var(--campus-map-height);
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.viewer { position: relative; container: campus-viewer / size; isolation: isolate; }
+/* Textos só para leitores de tela (sr-only) são absolutos: sem um ancestral posicionado
+   eles escapam do recorte da lista e esticam a página abaixo do painel. */
+.sidePanel, .results { position: relative; }
+.viewer :global(.campus-guide) { --map-shadow: 0 2px 8px rgb(38 38 40 / 18%); }
+.viewer :global(.map-stage) { border: 0; }
+:global(.dark) .viewer :global(.campus-canvas) { filter: contrast(1.15) brightness(0.82); }
+.viewer :global(.view-switch) button { font-size: 12px; font-weight: 600; }
+.viewer :global(.map-pin) { font-weight: 650; }
+.viewer :global(.reference-pin) svg { color: var(--primary); }
+.viewer :global(.reference-pin)[aria-pressed="true"] svg { color: inherit; }
+.viewer [role="application"] { height: 100%; border: 0; border-radius: 0; }
+.viewer [role="application"]:focus-visible { outline-offset: -3px; }
+
+/* Diretório */
+.browse, .directory { height: 100%; }
+.directory { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.search { margin: 16px; }
+.search input { padding-left: 42px; background: var(--background); }
+.results, .editor {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+.results { padding: 0 16px 14px; }
+.results section + section { margin-top: 14px; }
+.results h2 {
+  padding-block: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 58px;
+  padding-block: 6px;
+}
+.row + .row { border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent); }
+.shortcut {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  min-height: 44px;
+  min-width: 0;
+  border-radius: 6px;
+  font-size: 14px;
+  text-align: left;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.shortcut svg, .blockCode {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+}
+.shortcut svg { padding: 8px; }
+.blockCode { display: grid; place-items: center; font-size: 13px; font-weight: 650; }
+.shortcut:is(:hover, :focus-visible) { color: var(--primary); }
+.shortcut:is(:hover, :focus-visible) :is(svg, .blockCode) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.shortcut small { display: block; color: var(--muted-foreground); font-weight: 400; font-size: 12px; }
+.shortcut .hiddenStatus { color: var(--warning); }
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.empty svg { color: var(--primary); width: 30px; height: 30px; }
+
+/* Edição de posição e fichas */
+.editor { display: grid; align-content: start; height: 100%; gap: 18px; padding: 20px; }
+.editor p { margin-top: 6px; color: var(--muted-foreground); font-size: 13px; line-height: 1.55; }
+.editor :is(input:not([type="checkbox"]), textarea) { background: var(--background); }
+.coordinates { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rename { align-items: end; gap: 16px; }
+.rename > div { flex: 1 1 300px; min-width: 0; }
+.panelHeader h2 { scroll-margin-top: 30px; }
+.manager .panelHeader {
+  --primary: #75C4B2;
+  --primary-foreground: #262628;
+  --ring: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  padding: 16px 20px;
+}
+.panelHeader > button:hover { background: var(--primary-foreground); color: var(--foreground); }
+.panelTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.panelTitle > svg {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  border-radius: 8px;
+  background: var(--primary-foreground);
+  color: var(--primary);
+}
+.fields, .media {
+  display: grid;
+  align-items: start;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+}
+.media {
+  align-items: stretch;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+}
+.fields > *, .manager [data-slot="card-content"] { min-width: 0; }
+.manager [data-slot="card-content"] > section h3,
+.media h3 { font-size: 16px; font-weight: 600; }
+
+.confirm[role] {
+  max-width: 512px;
+  grid-template-rows: auto auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.confirm h2 { font-size: 22px; letter-spacing: -0.4px; }
+.confirm button { min-height: 44px; border-radius: 8px; }
+.confirm .deletePoint { --primary: var(--destructive); --primary-hover: #991B1B; }
+:global(.dark) .confirm .deletePoint { --primary-hover: #FECACA; }
+
+@container (width < 860px) {
+  .campusBar, .workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace { --campus-map-height: clamp(360px, 54svh, 620px); }
+  .sidePanel, .browse, .directory, .editor { height: auto; }
+  .results { max-height: 420px; }
+}
+@container (width < 480px) {
+  .summary { column-gap: 12px; }
+  .rename { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .editor { padding: 16px; }
+  .row { flex-wrap: wrap; }
+  .shortcut { flex-basis: 145px; }
+}
+@container (width < 370px) {
+  .tools { flex-direction: column; }
+  .campusPicker { flex: none; }
+  .viewer :global(.map-top) { inset-inline: 6px; gap: 4px; }
+  .viewer :global(.view-switch) button { font-size: 11px; padding-inline: 5px; }
+  .coordinates { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Referência de acesso do bloco: mesmo ritmo do formulário de nome e da área de mídia. */
+.access {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+}
+.access h3 { font-size: 16px; font-weight: 600; }
+.access [data-slot="button"] { border-radius: 8px; box-shadow: none; }

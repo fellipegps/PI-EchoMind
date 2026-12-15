@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, MapPin } from "lucide-react";
-import { EchoMindBrand } from "@/components/echomind-brand";
+import { FramedPage } from "@/components/framed-page";
 import { publicPortalApi } from "@/lib/api";
 import { geoCampusApi, publicPlaceHref, type PublicGeoCampus } from "@/lib/geocampus-api";
 import {
@@ -59,15 +59,8 @@ export function PublicCampusDestination({ publicSlug, destination }: {
   const returnHref = `/p/${encodeURIComponent(publicSlug)}?tab=locais`;
   const linkClass = "inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4";
 
-  return <main className="min-h-svh bg-background px-4 py-6 text-foreground sm:px-6">
-    <div className="mx-auto max-w-4xl space-y-7 [overflow-wrap:anywhere]">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border pb-4">
-        <EchoMindBrand className="text-xl" />
-        <Link href={returnHref} className={linkClass}>
-          <ArrowLeft aria-hidden="true" className="size-4" />Voltar aos locais do campus
-        </Link>
-      </header>
-
+  return <FramedPage actions={<Link href={returnHref}><ArrowLeft aria-hidden="true" />Voltar aos locais do campus</Link>}>
+    <div className="space-y-7">
       {!loaded ? <p role="status" className="text-muted-foreground">Carregando ficha do local.</p>
         : !available ? <p role="alert" className="text-muted-foreground">Esta ficha está indisponível neste portal.</p>
         : <>
@@ -75,26 +68,26 @@ export function PublicCampusDestination({ publicSlug, destination }: {
             <p className="flex items-center gap-2 text-sm font-medium text-primary">
               <MapPin aria-hidden="true" className="size-4" />{campus.name}
             </p>
-            <h1 className="text-3xl font-semibold tracking-tight">{published?.name ?? destination.name}</h1>
+            <h1 className="text-3xl leading-tight font-[650] tracking-[-0.7px]">{published?.name ?? destination.name}</h1>
             <p className="text-muted-foreground">{destination.kind}</p>
           </div>
 
           {destination.laboratories?.length && !spaces?.length && !campus?.model_defaults_applied ? <section aria-labelledby="destination-labs" className="space-y-3">
-            <h2 id="destination-labs" className="text-xl font-semibold">Laboratórios</h2>
+            <h2 id="destination-labs" className="text-lg font-semibold tracking-tight">Laboratórios</h2>
             <ul className="list-disc space-y-2 pl-6">
               {destination.laboratories.map((lab) => <li key={lab}>{lab}</li>)}
             </ul>
           </section> : null}
 
           <section aria-labelledby="destination-access" className="space-y-2 border-t border-border pt-5">
-            <h2 id="destination-access" className="text-xl font-semibold">Referência de acesso</h2>
+            <h2 id="destination-access" className="text-lg font-semibold tracking-tight">Referência de acesso</h2>
             <p className="text-sm font-medium text-muted-foreground">{accessStatus}</p>
             <p className="whitespace-pre-wrap leading-relaxed">{accessDescription}</p>
             {destination.photoNote && <p className="text-sm text-muted-foreground">{destination.photoNote}</p>}
           </section>
 
           {published && <section aria-labelledby="destination-published" className="space-y-2 border-t border-border pt-5">
-            <h2 id="destination-published" className="text-xl font-semibold">Cadastro da instituição</h2>
+            <h2 id="destination-published" className="text-lg font-semibold tracking-tight">Cadastro da instituição</h2>
             {published.description && <p className="whitespace-pre-wrap leading-relaxed">{published.description}</p>}
             <Link href={publicPlaceHref(publicSlug, published.type, published.public_code)} className={linkClass}>
               Ver cadastro e fotos de {published.name}
@@ -112,5 +105,5 @@ export function PublicCampusDestination({ publicSlug, destination }: {
           {published?.photos.length ? <PublicCampusPhotos photos={published.photos} name={published.name} /> : null}
         </>}
     </div>
-  </main>;
+  </FramedPage>;
 }
