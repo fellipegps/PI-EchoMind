@@ -35,7 +35,6 @@ export function GeoCampusManager() {
   const [campuses, setCampuses] = useState<Campus[]>([]);
   const [campusId, setCampusId] = useState("");
   const [publicSlug, setPublicSlug] = useState("");
-  const [companyName, setCompanyName] = useState("");
   const [loadingCampuses, setLoadingCampuses] = useState(true);
   const [campusError, setCampusError] = useState(false);
   const [map, setMap] = useState<{ campusId: string; buildings: Building[]; spaces: IndoorSpace[]; landmarks: Landmark[] }>();
@@ -60,7 +59,7 @@ export function GeoCampusManager() {
 
   const campus = campuses.find((item) => item.id === campusId);
   const campusMap = map?.campusId === campusId ? map : undefined;
-  const modelKey = campusModelKey(campus, publicSlug, companyName);
+  const modelKey = campusModelKey(campus);
   const shouldPrepareModel = modelKey === "anapolis" && !campus?.model_defaults_applied;
   const origin = useMemo<[number, number] | undefined>(() => campus && modelKey !== "anapolis"
     ? [campus.center_lng, campus.center_lat] : undefined, [campus, modelKey]);
@@ -105,7 +104,6 @@ export function GeoCampusManager() {
       const published = items.filter((item) => item.active);
       setCampuses(published);
       setPublicSlug(config?.public_slug ?? "");
-      setCompanyName(config?.company_name ?? "");
       selectedCampus.current = published[0]?.id ?? "";
       setCampusId(selectedCampus.current);
     }).catch(() => { if (active) setCampusError(true); })

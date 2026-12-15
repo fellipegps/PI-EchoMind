@@ -10,7 +10,10 @@ const apiMocks = vi.hoisted(() => ({
   listFaqs: vi.fn(),
   listEvents: vi.fn(),
   getInstitution: vi.fn(),
+  publicMap: vi.fn(),
 }));
+
+vi.mock("@/lib/geocampus-api", () => ({ geoCampusApi: { publicMap: apiMocks.publicMap } }));
 
 vi.mock("@/lib/api", () => ({
   streamPublicChat: apiMocks.streamPublicChat,
@@ -102,6 +105,20 @@ describe("PublicPortal", () => {
     const footer = screen.getByRole("contentinfo");
     expect(within(footer).getByRole("link", { name: "Privacidade e contato sobre dados pessoais" })).toHaveAttribute("href", "/p/universidade/privacidade");
   });
+  it("esconde a aba Locais quando a instituição não publicou campus", async () => {
+    apiMocks.publicMap.mockResolvedValue({ campuses: [], buildings: [], spaces: [], landmarks: [] });
+    render(<PublicPortal publicSlug="nova-instituicao" initialTab="locais" />);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Locais" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Chat" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("region", { name: "Navegação geográfica do campus" })).not.toBeInTheDocument();
+    expect(apiMocks.publicMap).toHaveBeenCalledWith("nova-instituicao");
+  });
+  it("mantém a aba Locais quando o mapa não carrega, para mostrar o aviso", async () => {
+    apiMocks.publicMap.mockRejectedValue(new Error("falha"));
+    render(<PublicPortal publicSlug="universidade" initialTab="locais" />);
+    await waitFor(() => expect(apiMocks.publicMap).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Locais" })).toHaveAttribute("aria-current", "page");
+  });
   it("oferece somente o navegador geográfico na aba Locais", async () => {
     render(<PublicPortal publicSlug="universidade" />);
     await userEvent.click(screen.getByRole("button", { name: "Locais" }));
@@ -118,6 +135,11 @@ describe("PublicPortal", () => {
     apiMocks.listFaqs.mockReset();
     apiMocks.listEvents.mockReset();
     apiMocks.getInstitution.mockReset();
+    apiMocks.publicMap.mockReset();
+    apiMocks.publicMap.mockResolvedValue({
+      campuses: [{ id: "c1", name: "Campus Centro", description: null, center_lat: 0, center_lng: 0, zoom: 17, active: true }],
+      buildings: [], spaces: [], landmarks: [],
+    });
     apiMocks.listFaqs.mockResolvedValue([faq]);
     apiMocks.listEvents.mockResolvedValue([publicEvent]);
     apiMocks.getInstitution.mockResolvedValue({ company_name: "UniEVANGÉLICA", privacy_ready: true });
@@ -198,6 +220,22 @@ describe("PublicPortal", () => {
     expect(apiMocks.submitPublicFeedback).toHaveBeenCalledTimes(2);
     expect(apiMocks.submitPublicFeedback).toHaveBeenLastCalledWith("unievangelica-anapolis", "b".repeat(43), true);
     expect(screen.queryByRole("group", { name: "Avaliação da resposta" })).not.toBeInTheDocument();
+  });
+
+  it("leva à aba Locais quando a resposta indica a maquete do campus", async () => {
+    apiMocks.streamPublicChat.mockImplementation(async (_question, _slug, token, done) => {
+      token("Acesse a página **Locais** para ver a maquete 3D."); done({ unanswered_token: null, places: true });
+    });
+    const user = userEvent.setup();
+    render(<PublicPortal publicSlug="universidade" />);
+    await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
+    await user.type(screen.getByLabelText("Digite sua pergunta"), "Onde fica o bloco B?");
+    await user.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+    await user.click(await screen.findByRole("button", { name: "Abrir Locais" }));
+    expect(screen.getByRole("button", { name: "Locais" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("region", { name: "Navegação geográfica do campus" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Chat" }));
+    expect(screen.getByText("Onde fica o bloco B?")).toBeInTheDocument();
   });
 
   it("Agora não fecha a opção sem encaminhar a pergunta", async () => {

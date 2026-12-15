@@ -10,7 +10,7 @@ from .auth import CurrentUser, get_current_user
 from .campus_map_repository import GeoConflictError, GeoNotFoundError, GeoValidationError
 from . import campus_map_repository as geo
 from .campus_map_schemas import (
-    BuildingNameUpdate, BuildingResponse,
+    BuildingAccessUpdate, BuildingNameUpdate, BuildingResponse,
     CampusResponse,
     LandmarkCreate, LandmarkResponse, LandmarkUpdate,
     PlacePhotoResponse, PlaceType, PublicGeoCampusResponse, PublicPlaceResponse,
@@ -64,9 +64,7 @@ def get_campus(campus_id: str, db: Session = Depends(get_db),
 
 @router_campuses.post("/{campus_id}/model-defaults", status_code=204)
 def prepare_model_defaults(campus_id: str, db: Session = Depends(get_db), tenant_id: str = Depends(_tenant_id)):
-    config = crud.get_config(db, tenant_id)
-    if config:
-        _call(prepare_anapolis, db, tenant_id, campus_id, config.public_slug, config.company_name or "")
+    _call(prepare_anapolis, db, tenant_id, campus_id)
 
 
 @router_campuses.get("/{campus_id}/buildings", response_model=list[BuildingResponse])
@@ -84,6 +82,13 @@ def get_building(campus_id: str, building_id: str, db: Session = Depends(get_db)
 @router_campuses.put("/{campus_id}/buildings/{building_id}", response_model=BuildingResponse)
 def rename_building(campus_id: str, building_id: str, payload: BuildingNameUpdate,
                     db: Session = Depends(get_db), tenant_id: str = Depends(_tenant_id)):
+    row = _call(geo.update_building, db, tenant_id, campus_id, building_id, payload.model_dump())
+    return geo.place_data(db, row, "building")
+
+
+@router_campuses.put("/{campus_id}/buildings/{building_id}/access", response_model=BuildingResponse)
+def update_building_access(campus_id: str, building_id: str, payload: BuildingAccessUpdate,
+                           db: Session = Depends(get_db), tenant_id: str = Depends(_tenant_id)):
     row = _call(geo.update_building, db, tenant_id, campus_id, building_id, payload.model_dump())
     return geo.place_data(db, row, "building")
 

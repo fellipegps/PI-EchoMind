@@ -27,8 +27,9 @@ function isDesktopLayout() {
   return typeof window.matchMedia !== "function" || window.matchMedia(DESKTOP_QUERY).matches;
 }
 
-export function PortalShell({ activeTab, onTabChange, companyName, children, auxiliary, placesDirectoryRef, privacyHref = "/privacidade" }: {
+export function PortalShell({ activeTab, onTabChange, companyName, children, auxiliary, placesDirectoryRef, privacyHref = "/privacidade", hiddenTabs }: {
   activeTab: PortalTabId;
+  hiddenTabs?: readonly PortalTabId[];
   onTabChange: (tab: PortalTabId) => void;
   companyName: string;
   children: ReactNode;
@@ -49,7 +50,7 @@ export function PortalShell({ activeTab, onTabChange, companyName, children, aux
           <EchoMindBrand className="text-xl leading-7" />
         </div>
         <div className="flex gap-2 py-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] lg:flex-col lg:p-4">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+          {NAV_ITEMS.filter(({ id }) => !hiddenTabs?.includes(id)).map(({ id, label, icon: Icon }) => (
             <div key={id} className="min-w-0 flex-1 lg:flex-none">
               <Button
                 type="button"

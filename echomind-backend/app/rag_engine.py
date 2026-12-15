@@ -45,6 +45,7 @@ from .retrieval_store import RetrievalPGVector
 from .schemas import sao_paulo_today
 from .database import (
     DATABASE_URL,
+    Campus,
     Config,
     Document as StoredDocument,
     DocumentChunk,
@@ -580,6 +581,10 @@ def _load_config_cached(db: Session, tenant_id: str) -> dict:
         "phone":        cfg.phone if cfg else None,
         "address":      cfg.address if cfg else None,
         "business_hours": cfg.business_hours if cfg else None,
+        # A página Locais só aparece no portal com ao menos um campus ativo.
+        "has_campus_map": db.query(Campus.id).filter(
+            Campus.tenant_id == tenant_id, Campus.active.is_(True),
+        ).first() is not None,
     }
     _config_cache[tenant_id] = (now, data)
     return data
@@ -1489,6 +1494,7 @@ _MONTHS = ["", "janeiro", "fevereiro", "março", "abril", "maio", "junho",
 _GREETING_WORDS = frozenset({
     "oi", "ola", "opa", "eai", "bom", "boa", "dia", "tarde", "noite", "tudo", "bem", "beleza",
     "blz", "ok", "certo", "hello", "hi", "tchau", "ate", "logo", "mais",
+    "vai", "voce", "vc", "td", "eae", "salve",
 })
 _THANKS_WORDS = frozenset({"obrigado", "obrigada", "obg", "brigado", "valeu", "vlw", "agradeco", "grato", "grata"})
 
@@ -1507,6 +1513,64 @@ def small_talk_answer(question: str, company_name: str) -> str | None:
     if _GREETING_WORDS.intersection(words):
         return f"Olá! Sou o assistente de {company_name}. Como posso ajudar?"
     return None
+
+
+# Perguntas sobre onde ficam os lugares da instituição vão para a página Locais,
+# que mostra a maquete 3D do campus com blocos, prédios e espaços.
+_CAMPUS_BUILDING_WORDS = frozenset({
+    "bloco", "blocos", "predio", "predios", "edificio", "edificios", "maquete", "mapa",
+    "pavilhao", "pavilhoes",
+})
+_CAMPUS_PLACE_WORDS = frozenset({
+    "sala", "salas", "biblioteca", "laboratorio", "laboratorios", "lab", "labs", "auditorio",
+    "auditorios", "secretaria", "cantina", "lanchonete", "refeitorio", "restaurante",
+    "banheiro", "banheiros", "estacionamento", "quadra", "ginasio", "portaria", "entrada",
+    "coordenacao", "reitoria", "diretoria", "protocolo", "tesouraria", "capela", "xerox",
+    "copiadora", "clinica", "ambulatorio", "anfiteatro", "campus", "lugar", "lugares",
+    "local", "locais", "andar", "piso", "praca", "alimentacao", "convivencia", "bicicletario",
+    "academia", "piscina", "capela", "centro", "predio", "atendimento", "guarita",
+})
+_CAMPUS_WHERE_WORDS = frozenset({
+    "onde", "aonde", "localizacao", "localiza", "localizado", "localizada", "localizar",
+    "chegar", "chego",
+})
+# Assuntos que não pedem lugar, mesmo com uma palavra de lugar ("mapa de notas").
+_CAMPUS_OFF_TOPIC_WORDS = frozenset({
+    "nota", "notas", "horario", "horarios", "funcionamento", "edital", "editais", "documento",
+    "documentos", "boleto", "boletos", "resultado", "resultados", "calendario", "link", "site",
+    "formulario", "contrato", "historico", "declaracao", "certificado", "diploma", "gabarito",
+})
+
+CAMPUS_PLACES_ANSWER = (
+    "Para encontrar blocos, prédios e outros lugares de {company_name}, acesse a página "
+    "**Locais** aqui no portal. Lá você vê a maquete 3D do campus e pode localizar cada "
+    "espaço com facilidade."
+)
+
+
+# "Onde fica X?", "Como chego no X?": pedem um lugar seja qual for o nome dele
+# (praça de alimentação, Centro de Línguas...), sem depender do vocabulário acima.
+_CAMPUS_WHERE_PHRASES = re.compile(
+    r"\b(?:onde|aonde) (?:(?:e|eh) que )?(?:fica|ficam|esta|estao|se localiza|se localizam|se encontra|se encontram)\b"
+    r"|\bcomo (?:eu )?(?:chego|chegar|faco para chegar|faco pra chegar|encontro)\b"
+    r"|\b(?:localizacao|localizado|localizada|localizados|localizadas)\b"
+)
+
+
+def is_campus_place_question(question: str) -> bool:
+    """Pergunta sobre a localização de blocos, prédios ou espaços da instituição."""
+    folded = _folded_words(question)
+    words = set(folded)
+    if not words:
+        return False
+    off_topic = bool(_CAMPUS_OFF_TOPIC_WORDS.intersection(words))
+    if not off_topic and _CAMPUS_WHERE_PHRASES.search(" ".join(folded)):
+        return True
+    asks_where = bool(_CAMPUS_WHERE_WORDS.intersection(words))
+    buildings = _CAMPUS_BUILDING_WORDS.intersection(words) - ({"mapa"} if off_topic else set())
+    if buildings:
+        return asks_where or not off_topic
+    return asks_where and bool(_CAMPUS_PLACE_WORDS.intersection(words))
 
 
 def _prompt_history(history: Sequence[ChatTurnLike]) -> list[HumanMessage | AIMessage]:
@@ -1554,6 +1618,10 @@ class RAGEngine:
         self._llm         = _get_llm()
         self._config      = _load_config_cached(db, tenant_id)
         self.last_had_docs: bool = True  # atualizado por astream_chat; lido no main.py
+        # Cumprimento/agradecimento: resposta pronta, sem avaliação do visitante.
+        self.last_was_small_talk: bool = False
+        # Pergunta sobre lugares: a resposta indica a página Locais do portal.
+        self.last_suggested_places: bool = False
 
     async def astream_chat(
         self, question: str, history: Sequence[ChatTurnLike] | None = None,
@@ -1606,14 +1674,27 @@ class RAGEngine:
         """
         reference_date = sao_paulo_today()
         institution_context = _build_institution_context(self._config)
+        self.last_was_small_talk = False
+        self.last_suggested_places = False
 
         # Cumprimentos e agradecimentos não precisam de busca nem de LLM.
         small_talk = small_talk_answer(question, self._config["company_name"])
         if small_talk is not None:
             self._last_retrieved_count = 0
             self.last_had_docs = True
+            self.last_was_small_talk = True
             emit_event(event="rag.llm-skipped", status="success", stage="small-talk", tenant_id=self.tenant_id)
             yield small_talk
+            return
+
+        # Onde ficam blocos, prédios e espaços: a maquete 3D da página Locais
+        # responde melhor que texto. Só vale se o portal mostra essa página.
+        if self._config.get("has_campus_map") and is_campus_place_question(question):
+            self._last_retrieved_count = 0
+            self.last_had_docs = True
+            self.last_suggested_places = True
+            emit_event(event="rag.llm-skipped", status="success", stage="campus-places", tenant_id=self.tenant_id)
+            yield CAMPUS_PLACES_ANSWER.replace("{company_name}", self._config["company_name"])
             return
 
         docs, _nearest_distance, _query = await retrieve_for_turn(

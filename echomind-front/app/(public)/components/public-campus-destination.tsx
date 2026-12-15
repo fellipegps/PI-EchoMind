@@ -7,7 +7,6 @@ import { EchoMindBrand } from "@/components/echomind-brand";
 import { publicPortalApi } from "@/lib/api";
 import { geoCampusApi, publicPlaceHref, type PublicGeoCampus } from "@/lib/geocampus-api";
 import {
-  anapolisDestinationSources,
   anapolisPublishedPlaces,
   campusModelKey,
   type AnapolisDestination,
@@ -39,18 +38,24 @@ export function PublicCampusDestination({ publicSlug, destination }: {
 
   const loaded = result?.slug === publicSlug;
   const campuses = result?.map?.campuses.filter((campus) => campus.active) ?? [];
-  const campus = campuses.find((item) => campusModelKey(item, publicSlug, result?.companyName ?? "") === "anapolis");
+  const campus = campuses.find((item) => campusModelKey(item) === "anapolis");
+  // Antes da preparação do cadastro, os blocos se ligam à maquete pelo nome.
+  const legacy = !campus?.model_defaults_applied;
   const published = campus && anapolisPublishedPlaces(
-    result?.map?.buildings.filter((item) => item.active && item.campus_id === campus.id && (!campus.model_key || item.model_destination_id)) ?? [],
-    campus.model_key ? [] : result?.map?.landmarks.filter((item) => item.active && item.campus_id === campus.id) ?? [],
+    result?.map?.buildings.filter((item) => item.active && item.campus_id === campus.id && (legacy || item.model_destination_id)) ?? [],
+    legacy ? result?.map?.landmarks.filter((item) => item.active && item.campus_id === campus.id) ?? [] : [],
   ).get(destination.id);
-  const available = loaded && result.companyName !== null && campus && (!campus.model_key || published);
+  const available = loaded && result.companyName !== null && campus && (legacy || published);
   const spaces = published?.type === "building"
     ? result?.map?.spaces.filter((space) => space.active && space.campus_id === campus?.id && space.building_id === published.id)
     : undefined;
-  const sources = anapolisDestinationSources(destination);
-  const accessStatus = destination.entry.status === "confirmed" ? "Entrada confirmada"
+  // O cadastro da instituição prevalece; sem ele, a ficha usa a referência da maquete.
+  const editedAccess = published?.type === "building" ? published : undefined;
+  const accessStatus = editedAccess?.access_status === "confirmed" ? "Entrada confirmada"
+    : editedAccess?.access_status === "unconfirmed" ? "Entrada a confirmar"
+    : destination.entry.status === "confirmed" ? "Entrada confirmada"
     : destination.entry.coordinates ? "Entrada a confirmar · ponto demonstrativo" : "Entrada a confirmar";
+  const accessDescription = editedAccess?.access_description || destination.entry.description;
   const returnHref = `/p/${encodeURIComponent(publicSlug)}?tab=locais`;
   const linkClass = "inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4";
 
@@ -68,7 +73,7 @@ export function PublicCampusDestination({ publicSlug, destination }: {
         : <>
           <div className="space-y-2">
             <p className="flex items-center gap-2 text-sm font-medium text-primary">
-              <MapPin aria-hidden="true" className="size-4" />Campus Anápolis · Setor leste
+              <MapPin aria-hidden="true" className="size-4" />{campus.name}
             </p>
             <h1 className="text-3xl font-semibold tracking-tight">{published?.name ?? destination.name}</h1>
             <p className="text-muted-foreground">{destination.kind}</p>
@@ -84,7 +89,7 @@ export function PublicCampusDestination({ publicSlug, destination }: {
           <section aria-labelledby="destination-access" className="space-y-2 border-t border-border pt-5">
             <h2 id="destination-access" className="text-xl font-semibold">Referência de acesso</h2>
             <p className="text-sm font-medium text-muted-foreground">{accessStatus}</p>
-            <p className="leading-relaxed">{destination.entry.description}</p>
+            <p className="whitespace-pre-wrap leading-relaxed">{accessDescription}</p>
             {destination.photoNote && <p className="text-sm text-muted-foreground">{destination.photoNote}</p>}
           </section>
 
@@ -105,15 +110,6 @@ export function PublicCampusDestination({ publicSlug, destination }: {
           </section>}
 
           {published?.photos.length ? <PublicCampusPhotos photos={published.photos} name={published.name} /> : null}
-
-          <details className="border-t border-border pt-4">
-            <summary className="cursor-pointer py-2 font-medium">Fontes da maquete</summary>
-            <ul>
-              {sources.map((source) => <li key={source.url}>
-                <a href={source.url} target="_blank" rel="noopener noreferrer" className={linkClass}>{source.label}</a>
-              </li>)}
-            </ul>
-          </details>
         </>}
     </div>
   </main>;

@@ -53,10 +53,10 @@ describe("Guia visual público", () => {
 
   it("usa a mesma ficha para o mapa e o diretório de Anápolis e troca de campus", async () => {
     const user = userEvent.setup();
-    const anapolis = { ...campusData.campuses[0], name: "Campus Anápolis", center_lat: -16.294, center_lng: -48.944 };
+    const anapolis = { ...campusData.campuses[0], name: "Campus Anápolis", center_lat: -16.294, center_lng: -48.944, model_key: "anapolis" };
     mocks.publicMap.mockResolvedValue({ ...campusData, campuses: [campusData.campuses[1], anapolis] });
 
-    render(<PublicCampusNavigator directoryTarget={directoryTarget} publicSlug="portal-antigo" companyName="UniEVANGÉLICA" />);
+    render(<PublicCampusNavigator directoryTarget={directoryTarget} publicSlug="portal-antigo" />);
 
     const map = await screen.findByRole("region", { name: "Maquete de Anápolis" });
     const directory = screen.getByRole("complementary", { name: "Destinos do campus" });
@@ -74,18 +74,38 @@ describe("Guia visual público", () => {
     expect(screen.getByRole("button", { name: "Abrir bloco pelo mapa" })).toBeInTheDocument();
   });
 
-  it("exibe os doze destinos do campus legado e pesquisa pelo número do laboratório", async () => {
-    const anapolis = { ...campusData.campuses[0], center_lat: -16.294, center_lng: -48.944 };
+  it("exibe os quinze destinos do campus legado e pesquisa pelo número do laboratório", async () => {
+    const anapolis = { ...campusData.campuses[0], center_lat: -16.294, center_lng: -48.944, model_key: "anapolis" };
     mocks.publicMap.mockResolvedValue({ campuses: [anapolis], buildings: [], spaces: [], landmarks: [] });
     const user = userEvent.setup();
     render(<PublicCampusNavigator directoryTarget={directoryTarget} publicSlug="unievangelica" />);
 
-    await screen.findByText("12 destinos");
-    expect(screen.getAllByRole("link", { name: /^Ver ficha de / })).toHaveLength(12);
+    await screen.findByText("15 destinos");
+    expect(screen.getByText("Campus Centro")).toBeVisible();
+    expect(screen.getAllByRole("link", { name: /^Ver ficha de / })).toHaveLength(15);
     await user.type(screen.getByRole("searchbox", { name: "Buscar no campus" }), "laboratorio 12");
     expect(screen.getByText("1 destino")).toBeVisible();
     expect(screen.getAllByRole("link", { name: /^Ver ficha de / })).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Ver ficha de Bloco A" })).toBeVisible();
+  });
+
+  it("não mostra a maquete de Anápolis sem model_key, mesmo com nome e coordenadas da UniEVANGÉLICA", async () => {
+    const campus = { ...campusData.campuses[0], name: "Campus Anápolis", center_lat: -16.294, center_lng: -48.944 };
+    mocks.publicMap.mockResolvedValue({ ...campusData, campuses: [campus] });
+
+    render(<PublicCampusNavigator directoryTarget={directoryTarget} publicSlug="unievangelica-anapolis" />);
+
+    expect(await screen.findByRole("button", { name: "Abrir bloco pelo mapa" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Maquete de Anápolis" })).not.toBeInTheDocument();
+    expect(screen.getByText("Campus Anápolis")).toBeVisible();
+  });
+
+  it("usa o mapa já carregado pelo portal sem consultar de novo", async () => {
+    render(<PublicCampusNavigator directoryTarget={directoryTarget} publicSlug="universidade"
+      map={{ slug: "universidade", data: campusData }} />);
+
+    expect(await screen.findByText("Reconheça os locais do campus")).toBeInTheDocument();
+    expect(mocks.publicMap).not.toHaveBeenCalled();
   });
 
   it("abre a mesma ficha estável pelo mapa e pela lista e encontra um espaço interno", async () => {

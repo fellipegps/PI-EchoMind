@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from .database import (
     Campus,
     CampusBuilding,
+    CampusModel,
     CampusLandmark,
     CampusPlacePhoto,
     CampusPathEdge,
@@ -112,8 +113,24 @@ def list_campuses(db: Session, tenant_id: str) -> list[Campus]:
     return db.query(Campus).filter(Campus.tenant_id == tenant_id).order_by(Campus.name, Campus.id).all()
 
 
+def _claim_model(db: Session, tenant_id: str, model_key: str | None) -> None:
+    """Registra a maquete para a instituição; recusa a de outra instituição."""
+    if model_key is None:
+        return
+    owner = db.query(CampusModel).filter_by(key=model_key).with_for_update().one_or_none()
+    if owner is None:
+        try:
+            with db.begin_nested():
+                db.add(CampusModel(key=model_key, tenant_id=tenant_id))
+        except IntegrityError:
+            owner = db.query(CampusModel).filter_by(key=model_key).one()
+    if owner is not None and owner.tenant_id != tenant_id:
+        raise GeoConflictError("Esta maquete pertence a outra instituição.")
+
+
 def create_campus(db: Session, tenant_id: str, data: dict) -> Campus:
     _check_name(db, Campus, tenant_id, data["name"])
+    _claim_model(db, tenant_id, data.get("model_key"))
     return _save(db, Campus(tenant_id=tenant_id, **data))
 
 
@@ -122,6 +139,8 @@ def update_campus(db: Session, tenant_id: str, campus_id: str, changes: dict) ->
     _required_update(changes, "name", "center_lat", "center_lng", "zoom", "active")
     if "name" in changes:
         _check_name(db, Campus, tenant_id, changes["name"], exclude_id=campus_id)
+    if "model_key" in changes:
+        _claim_model(db, tenant_id, changes["model_key"])
     _apply(campus, changes)
     return _save(db, campus)
 

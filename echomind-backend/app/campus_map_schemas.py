@@ -8,6 +8,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+# Status da entrada mostrado na ficha da maquete; nulo mantém o da maquete.
+AccessStatus = Literal["confirmed", "unconfirmed"]
+
+
 class GeoInput(BaseModel):
     model_config = ConfigDict(extra="forbid", protected_namespaces=("model_validate", "model_dump"))
 
@@ -21,7 +25,7 @@ class GeoInput(BaseModel):
             raise ValueError("O campo deve ter pelo menos 2 caracteres.")
         return value
 
-    @field_validator("description", "floor", "label", check_fields=False)
+    @field_validator("description", "floor", "label", "access_description", check_fields=False)
     @classmethod
     def normalize_optional_text(cls, value: str | None) -> str | None:
         return value.strip() or None if value is not None else None
@@ -84,6 +88,13 @@ class BuildingNameUpdate(GeoInput):
     name: str = Field(min_length=2, max_length=200)
 
 
+class BuildingAccessUpdate(GeoInput):
+    """Referência de acesso da ficha da maquete; nulos voltam ao que vem com a maquete."""
+
+    access_status: AccessStatus | None = None
+    access_description: str | None = Field(default=None, max_length=2000)
+
+
 class PlacePhotoResponse(BaseModel):
     id: str
     caption: str | None
@@ -100,6 +111,8 @@ class BuildingResponse(BaseModel):
     description: str | None
     category: str
     model_destination_id: str | None = None
+    access_status: AccessStatus | None = None
+    access_description: str | None = None
     entrance_lat: float
     entrance_lng: float
     active: bool

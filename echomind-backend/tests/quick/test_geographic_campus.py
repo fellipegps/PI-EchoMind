@@ -292,6 +292,22 @@ def test_admin_edits_content_without_modifying_campus_or_geometry(client, db):
     assert client.delete(f"{campus_path}/landmarks/{landmark['id']}").status_code == 204
 
 
+def test_admin_edits_access_reference_and_clears_it_back_to_the_model(client, db):
+    campus, places, slug = _places(client, db)
+    access_path = f"/campuses/{campus['id']}/buildings/{places['building']['id']}/access"
+    public_path = f"/public/{slug}/places/building/{places['building']['public_code']}"
+    assert client.put(access_path, json={"access_status": "talvez"}).status_code == 422
+    assert client.put(access_path, json={"access_status": "confirmed", "name": "Outro"}).status_code == 422
+    saved = client.put(access_path, json={"access_status": "confirmed", "access_description": "  Porta lateral.  "})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["name"] == places["building"]["name"]
+    public = client.get(public_path).json()["place"]
+    assert (public["access_status"], public["access_description"]) == ("confirmed", "Porta lateral.")
+    assert client.put(access_path, json={"access_status": None, "access_description": "  "}).status_code == 200
+    public = client.get(public_path).json()["place"]
+    assert (public["access_status"], public["access_description"]) == (None, None)
+
+
 def test_anapolis_catalog_prepares_existing_blocks_and_preserves_later_edits(client, db):
     campus, places, slug = _places(client, db)
     campus_id = campus["id"]
@@ -301,17 +317,53 @@ def test_anapolis_catalog_prepares_existing_blocks_and_preserves_later_edits(cli
     geo.update_campus(db, "test-admin", campus_id, {"model_key": "anapolis"})
     assert client.post(bootstrap).status_code == 204
     buildings = {row["model_destination_id"]: row for row in client.get(f"/campuses/{campus_id}/buildings").json()}
-    assert len(buildings) == 12
+    assert len(buildings) == 15
     assert buildings["bloco-a"]["id"] == places["building"]["id"]
     labs = client.get(f"/campuses/{campus_id}/spaces").json()
-    lab = next(row for row in labs if row["building_id"] == buildings["biblioteca"]["id"])
+    lab = next(row for row in labs if row["building_id"] == buildings["bloco-b1"]["id"])
     assert client.put(f"/campuses/{campus_id}/spaces/{lab['id']}", json={"name": "Novo laboratório", "description": "Acesso restrito"}).status_code == 200
     assert client.put(f"/campuses/{campus_id}/buildings/{places['building']['id']}", json={"name": "Bloco de Saúde"}).status_code == 200
     assert client.post(bootstrap).status_code == 204
     after = client.get(f"/public/{slug}/geo-campus").json()
-    assert len(after["buildings"]) == 12 and len(after["spaces"]) == len(labs)
+    assert len(after["buildings"]) == 15 and len(after["spaces"]) == len(labs)
     assert next(block for block in after["buildings"] if block["model_destination_id"] == "bloco-a")["name"] == "Bloco de Saúde"
     assert next(space for space in after["spaces"] if space["id"] == lab["id"])["description"] == "Acesso restrito"
+
+
+def test_model_key_belongs_to_one_institution(client, db):
+    campus = _create_campus(db)
+    geo.update_campus(db, "test-admin", campus["id"], {"model_key": "anapolis"})
+    other = geo.create_campus(db, "outra-instituicao", {
+        "name": "Campus Outro", "center_lat": -16.294, "center_lng": -48.944, "zoom": 17,
+    })
+
+    with pytest.raises(geo.GeoConflictError):
+        geo.update_campus(db, "outra-instituicao", other.id, {"model_key": "anapolis"})
+    with pytest.raises(geo.GeoConflictError):
+        geo.create_campus(db, "outra-instituicao", {
+            "name": "Campus Novo", "model_key": "anapolis",
+            "center_lat": -16.294, "center_lng": -48.944, "zoom": 17,
+        })
+    db.refresh(other)
+    assert other.model_key is None
+    assert geo.create_campus(db, "test-admin", {
+        "name": "Campus Dois", "model_key": "anapolis",
+        "center_lat": -16.294, "center_lng": -48.944, "zoom": 17,
+    }).model_key == "anapolis"
+
+
+def test_model_key_is_not_inferred_from_institution_name_or_coordinates(client, db):
+    assert client.get("/campuses").status_code == 200
+    config = db.query(Config).filter_by(tenant_id="test-admin").one()
+    config.public_slug, config.company_name = "unievangelica-teste", "UniEVANGÉLICA"
+    db.commit()
+    campus = geo.create_campus(db, "test-admin", {
+        "name": "Campus Anápolis", "center_lat": -16.294, "center_lng": -48.944, "zoom": 17,
+    })
+
+    assert client.post(f"/campuses/{campus.id}/model-defaults").status_code == 204
+    assert client.get(f"/campuses/{campus.id}/buildings").json() == []
+    assert client.get("/public/unievangelica-teste/geo-campus").json()["campuses"][0]["model_key"] is None
 
 
 def test_team_manifest_reuses_existing_campus_block_and_photo(client, db, tmp_path):

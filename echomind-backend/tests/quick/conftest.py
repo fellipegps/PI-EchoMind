@@ -262,6 +262,7 @@ class FakeRAGEngine:
     def __init__(self, has_context: bool = True, error: bool = False):
         self.has_context = has_context
         self.last_had_docs = has_context
+        self.last_was_small_talk = False
         self.error = error
         self.indexed_faqs: list = []
         self.deleted: list = []

@@ -28,6 +28,10 @@ export interface PlacePhoto {
   url: string;
 }
 
+export type BuildingAccessStatus = "confirmed" | "unconfirmed";
+
+export type BuildingAccess = { access_status: BuildingAccessStatus | null; access_description: string | null };
+
 export interface Building {
   id: string;
   campus_id: string;
@@ -36,6 +40,9 @@ export interface Building {
   description: string | null;
   category: string;
   model_destination_id?: string | null;
+  /** Referência de acesso da ficha da maquete; nulo usa a da própria maquete. */
+  access_status?: BuildingAccessStatus | null;
+  access_description?: string | null;
   entrance_lat: number;
   entrance_lng: number;
   active: boolean;
@@ -153,6 +160,10 @@ export const geoCampusApi = {
     rename: (campusId: string, id: string, name: string) => geoRequest<Building>(resourcePath(campusId, "buildings", id), {
       method: "PUT", body: JSON.stringify({ name }),
     }),
+    updateAccess: (campusId: string, id: string, access: BuildingAccess) =>
+      geoRequest<Building>(`${resourcePath(campusId, "buildings", id)}/access`, {
+        method: "PUT", body: JSON.stringify(access),
+      }),
   },
   spaces: {
     list: (campusId: string) => geoRequest<IndoorSpace[]>(resourcePath(campusId, "spaces")),

@@ -1,4 +1,4 @@
-export type PublicChatCompletion = { unanswered_token?: string | null; feedback_token?: string | null };
+export type PublicChatCompletion = { unanswered_token?: string | null; feedback_token?: string | null; places?: boolean };
 
 const OPAQUE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const optionalToken = (value: unknown) => value === undefined || value === null || (typeof value === "string" && OPAQUE_TOKEN.test(value));
@@ -26,7 +26,8 @@ export async function readChatStream(
     if (completion) throw new Error("Resposta inválida.");
     if (event === "token" && typeof data.text === "string") emitText(data.text);
     else if (event === "done" && (data.unanswered_token === null || (typeof data.unanswered_token === "string" && OPAQUE_TOKEN.test(data.unanswered_token))) && optionalToken(data.feedback_token)) {
-      completion = { unanswered_token: data.unanswered_token, ...(data.feedback_token ? { feedback_token: data.feedback_token } : {}) };
+      completion = { unanswered_token: data.unanswered_token, ...(data.feedback_token ? { feedback_token: data.feedback_token } : {}),
+        ...(data.places === true ? { places: true } : {}) };
     } else throw new Error("Não foi possível concluir a resposta.");
   };
   try {

@@ -378,7 +378,10 @@ async def _stream_chat_for_tenant(
                 record_latency(is_error=not completed)
                 if record_usage:
                     token_hash = None
-                    if public_handoff and event_stream and completed:
+                    # Cumprimentos ("bom dia", "como vai") recebem resposta pronta:
+                    # não há conteúdo para o visitante avaliar.
+                    small_talk = getattr(rag, "last_was_small_talk", False) is True
+                    if public_handoff and event_stream and completed and not small_talk:
                         # Um único token opaco comprova esta resposta: serve para a
                         # avaliação do visitante e, se não respondida, para o
                         # encaminhamento. Só o hash fica no banco.
@@ -410,7 +413,11 @@ async def _stream_chat_for_tenant(
                 if not completed:
                     yield _chat_event("error", {"message": "Não foi possível concluir a resposta. Tente novamente."})
                 else:
-                    yield _chat_event("done", _done_payload(handoff_token, feedback_token))
+                    payload = _done_payload(handoff_token, feedback_token)
+                    # A resposta indicou a página Locais: o portal oferece o atalho.
+                    if getattr(rag, "last_suggested_places", False) is True:
+                        payload["places"] = True
+                    yield _chat_event("done", payload)
 
     return StreamingResponse(stream_generator(), media_type="text/event-stream" if event_stream else "text/plain")
 
