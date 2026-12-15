@@ -150,6 +150,9 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
       (completion) => {
         setSending(false);
         setWaitingForFirstToken(false);
+        if (completion?.places && assistantMessageId !== undefined) {
+          setMessages(current => current.map(message => message.id === assistantMessageId ? { ...message, places: true } : message));
+        }
         if (completion?.unanswered_token && assistantMessageId !== undefined) {
           const token = completion.unanswered_token;
           setMessages(current => current.map(message => message.id === assistantMessageId
@@ -230,7 +233,8 @@ export function PublicPortal({ publicSlug = "", initialTab = "chat" }: PublicPor
                 portalError={portalError} chatError={chatError}
                 onHandoff={id => void sendHandoff(id)}
                 onDeclineHandoff={id => changeHandoff(id, { status: "declined", token: "", error: undefined })}
-                onFeedback={(id, helpful) => void sendFeedback(id, helpful)} />
+                onFeedback={(id, helpful) => void sendFeedback(id, helpful)}
+                onPlaces={hasPlaces ? () => setSelectedTab("locais") : undefined} />
             </section>
           )}
 

@@ -1,5 +1,5 @@
 import type { ComponentProps, FormEvent, RefObject } from "react";
-import { ChevronRight, Loader2, Send, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ChevronRight, Loader2, MapPin, Send, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import Markdown from "react-markdown";
 
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ export type ChatMessage = {
   id: number; role: "assistant" | "user"; content: string;
   handoff?: { token: string; status: "offered" | "sending" | "sent" | "declined"; error?: string };
   feedback?: { token: string; status: "idle" | "sending" | "sent"; helpful?: boolean; error?: string };
+  /** A resposta indicou a página Locais: mostra o atalho para a maquete 3D. */
+  places?: boolean;
 };
 
 const remarkPlugins = [remarkLinkifyUrls];
@@ -54,7 +56,7 @@ function FaqSuggestions({ faqs, disabled, onQuestion, auxiliary = false }: {
 }
 
 export function PublicChat({ messages, scrollRef, input, onInput, onSubmit, onQuestion, faqs,
-  sending, waitingForFirstToken, blocked, portalLoading, portalError, chatError, onHandoff, onDeclineHandoff, onFeedback }: {
+  sending, waitingForFirstToken, blocked, portalLoading, portalError, chatError, onHandoff, onDeclineHandoff, onFeedback, onPlaces }: {
   messages: ChatMessage[];
   scrollRef: RefObject<HTMLDivElement | null>;
   input: string;
@@ -71,6 +73,7 @@ export function PublicChat({ messages, scrollRef, input, onInput, onSubmit, onQu
   onHandoff: (messageId: number) => void;
   onDeclineHandoff: (messageId: number) => void;
   onFeedback?: (messageId: number, helpful: boolean) => void;
+  onPlaces?: () => void;
 }) {
   return (
     <div className="min-w-0 rounded-xl border border-border bg-card text-card-foreground shadow-sm">
@@ -92,6 +95,11 @@ export function PublicChat({ messages, scrollRef, input, onInput, onSubmit, onQu
                   <Markdown components={markdownComponents} remarkPlugins={remarkPlugins} skipHtml allowedElements={["p", "strong", "em", "a", "br", "ul", "ol", "li", "code", "pre", "blockquote"]} unwrapDisallowed>{message.content}</Markdown>
                 </div>
               ) : <p className="whitespace-pre-wrap text-base leading-6">{message.content}</p>}
+              {message.places && onPlaces ? (
+                <div className="pt-2">
+                  <Button type="button" variant="outline" onClick={onPlaces}><MapPin aria-hidden="true" className="size-4" />Abrir Locais</Button>
+                </div>
+              ) : null}
               {message.handoff && message.handoff.status !== "declined" ? (
                 <div className="space-y-3 border-t border-border pt-3">
                   {message.handoff.status === "sent" ? <p role="status" className="text-sm">Pergunta encaminhada para análise da equipe.</p> : <>

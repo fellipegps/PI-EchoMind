@@ -413,7 +413,11 @@ async def _stream_chat_for_tenant(
                 if not completed:
                     yield _chat_event("error", {"message": "Não foi possível concluir a resposta. Tente novamente."})
                 else:
-                    yield _chat_event("done", _done_payload(handoff_token, feedback_token))
+                    payload = _done_payload(handoff_token, feedback_token)
+                    # A resposta indicou a página Locais: o portal oferece o atalho.
+                    if getattr(rag, "last_suggested_places", False) is True:
+                        payload["places"] = True
+                    yield _chat_event("done", payload)
 
     return StreamingResponse(stream_generator(), media_type="text/event-stream" if event_stream else "text/plain")
 

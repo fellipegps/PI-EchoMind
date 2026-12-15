@@ -146,6 +146,14 @@ def test_greeting_answer_does_not_offer_feedback(client, db, public_chat, fake_r
     assert db.query(Interaction).one().unanswered_token_hash is None
 
 
+def test_done_event_flags_places_answer(client, public_chat, fake_rag_engine):
+    fake_rag_engine.has_context = True
+    fake_rag_engine.last_suggested_places = True
+    payload = done_payload(client, public_chat, "Onde fica o bloco B?")
+    assert payload["places"] is True
+    fake_rag_engine.last_suggested_places = False
+    assert "places" not in done_payload(client, public_chat)
+
 def test_visitor_feedback_counts_once_and_feeds_the_dashboard(client, db, public_chat, fake_rag_engine):
     fake_rag_engine.has_context = True
     helpful = done_payload(client, public_chat)["feedback_token"]

@@ -222,6 +222,22 @@ describe("PublicPortal", () => {
     expect(screen.queryByRole("group", { name: "Avaliação da resposta" })).not.toBeInTheDocument();
   });
 
+  it("leva à aba Locais quando a resposta indica a maquete do campus", async () => {
+    apiMocks.streamPublicChat.mockImplementation(async (_question, _slug, token, done) => {
+      token("Acesse a página **Locais** para ver a maquete 3D."); done({ unanswered_token: null, places: true });
+    });
+    const user = userEvent.setup();
+    render(<PublicPortal publicSlug="universidade" />);
+    await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
+    await user.type(screen.getByLabelText("Digite sua pergunta"), "Onde fica o bloco B?");
+    await user.click(screen.getByRole("button", { name: "Enviar pergunta" }));
+    await user.click(await screen.findByRole("button", { name: "Abrir Locais" }));
+    expect(screen.getByRole("button", { name: "Locais" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("region", { name: "Navegação geográfica do campus" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Chat" }));
+    expect(screen.getByText("Onde fica o bloco B?")).toBeInTheDocument();
+  });
+
   it("Agora não fecha a opção sem encaminhar a pergunta", async () => {
     apiMocks.streamPublicChat.mockImplementation(async (_question, _slug, token, done) => {
       token("Não tenho essa informação."); done({ unanswered_token: "a".repeat(43) });

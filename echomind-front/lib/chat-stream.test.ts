@@ -40,6 +40,13 @@ it("aceita o token de avaliação e recusa um token de avaliação malformado", 
   await expect(readChatStream(response([invalid]), () => {}, true)).rejects.toThrow();
 });
 
+it("repassa a indicação da página Locais e ignora valores que não sejam true", async () => {
+  const places = new TextEncoder().encode(event("token", { text: "Ok" }) + event("done", { unanswered_token: null, places: true }));
+  expect(await readChatStream(response([places]), () => {}, true)).toEqual({ unanswered_token: null, places: true });
+  const other = new TextEncoder().encode(event("token", { text: "Ok" }) + event("done", { unanswered_token: null, places: "sim" }));
+  expect(await readChatStream(response([other]), () => {}, true)).toEqual({ unanswered_token: null });
+});
+
 it("falha se a conexão cair mesmo após receber uma resposta parcial", async () => {
   let read = 0;
   const res = new Response(new ReadableStream({
