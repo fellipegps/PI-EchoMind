@@ -5,7 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { geoCampusApi, type Building, type IndoorSpace } from "@/lib/geocampus-api";
+import { anapolisDestinations } from "@/app/(public)/components/campus-guide/places";
+import { geoCampusApi, type Building, type BuildingAccessStatus, type IndoorSpace } from "@/lib/geocampus-api";
 import { PlaceMediaManager } from "./place-media-manager";
 import { PlaceQrCode } from "./place-qr-code";
 
@@ -60,6 +61,52 @@ function SpaceForm({ building, space, onChanged, onClose }: {
   </form>;
 }
 
+// Referência de acesso da ficha da maquete. Campos vazios voltam ao texto e ao status da maquete.
+function AccessForm({ building, onChanged }: { building: Building; onChanged: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  const fallback = anapolisDestinations.find((destination) => destination.id === building.model_destination_id)?.entry;
+  const fallbackStatus = fallback?.status === "confirmed" ? "Entrada confirmada" : "Entrada a confirmar";
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const form = new FormData(event.currentTarget);
+    const status = String(form.get("access_status") ?? "");
+    const access = {
+      access_status: status === "confirmed" || status === "unconfirmed" ? status as BuildingAccessStatus : null,
+      access_description: String(form.get("access_description") ?? "").trim() || null,
+    };
+    setSaving(true);
+    try {
+      await geoCampusApi.buildings.updateAccess(building.campus_id, building.id, access);
+      toast.success("Referência de acesso salva.");
+      await onChanged().catch(() => {});
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível salvar a referência de acesso.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <form className="grid gap-3 border-t pt-4" aria-labelledby="building-access-title" onSubmit={(event) => void save(event)}>
+    <h3 id="building-access-title" className="font-semibold">Referência de acesso</h3>
+    <p className="text-sm text-muted-foreground">Aparece na ficha do bloco na maquete. Deixe em branco para usar o texto da maquete.</p>
+    <label className="grid gap-2 text-sm">Status da entrada
+      <select name="access_status" defaultValue={building.access_status ?? ""} disabled={saving}
+        className="min-h-11 rounded-lg border border-input bg-card px-3 text-sm">
+        <option value="">{fallback ? `Usar o da maquete (${fallbackStatus})` : "Usar o da maquete"}</option>
+        <option value="confirmed">Entrada confirmada</option>
+        <option value="unconfirmed">Entrada a confirmar</option>
+      </select>
+    </label>
+    <label className="grid gap-2 text-sm">Como chegar à entrada
+      <Textarea name="access_description" defaultValue={building.access_description ?? ""} maxLength={2000}
+        placeholder={fallback?.description ?? ""} disabled={saving} />
+    </label>
+    <div><Button type="submit" disabled={saving}>Salvar referência de acesso</Button></div>
+  </form>;
+}
+
 function BuildingDetails({ building, spaces, publicSlug, onChanged }: {
   building: Building;
   spaces: IndoorSpace[];
@@ -102,6 +149,8 @@ function BuildingDetails({ building, spaces, publicSlug, onChanged }: {
       </div>
       <Button type="submit" disabled={renaming}>Salvar nome do bloco</Button>
     </form>
+    {building.model_destination_id && <AccessForm key={`${building.access_status}:${building.access_description}`}
+      building={building} onChanged={onChanged} />}
     <PlaceMediaManager campusId={building.campus_id} placeType="building" placeId={building.id} placeName={building.name}
       photos={building.photos} onChanged={onChanged} />
     <section className="grid gap-3 border-t pt-4" aria-labelledby="indoor-places-title">

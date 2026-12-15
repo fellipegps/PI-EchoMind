@@ -175,6 +175,7 @@ class CampusBuilding(Base):
         ),
         UniqueConstraint("tenant_id", "campus_id", "model_destination_id", name="uq_campus_buildings_model_destination"),
         CheckConstraint("entrance_lat BETWEEN -90 AND 90", name="ck_campus_buildings_lat"),
+        CheckConstraint("access_status IN ('confirmed', 'unconfirmed')", name="ck_campus_buildings_access_status"),
         CheckConstraint("entrance_lng BETWEEN -180 AND 180", name="ck_campus_buildings_lng"),
         Index("ix_campus_buildings_tenant_campus_active", "tenant_id", "campus_id", "active"),
     )
@@ -186,6 +187,9 @@ class CampusBuilding(Base):
     description = Column(Text, nullable=True)
     category = Column(String(100), nullable=False, default="predio")
     model_destination_id = Column(String(80), nullable=True)
+    # Referência de acesso da ficha da maquete; nulos mantêm o texto e o status da maquete.
+    access_status = Column(String(20), nullable=True)
+    access_description = Column(Text, nullable=True)
     entrance_lat = Column(Float, nullable=False)
     entrance_lng = Column(Float, nullable=False)
     entrance_node_id = Column(String, nullable=True)

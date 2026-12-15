@@ -292,6 +292,22 @@ def test_admin_edits_content_without_modifying_campus_or_geometry(client, db):
     assert client.delete(f"{campus_path}/landmarks/{landmark['id']}").status_code == 204
 
 
+def test_admin_edits_access_reference_and_clears_it_back_to_the_model(client, db):
+    campus, places, slug = _places(client, db)
+    access_path = f"/campuses/{campus['id']}/buildings/{places['building']['id']}/access"
+    public_path = f"/public/{slug}/places/building/{places['building']['public_code']}"
+    assert client.put(access_path, json={"access_status": "talvez"}).status_code == 422
+    assert client.put(access_path, json={"access_status": "confirmed", "name": "Outro"}).status_code == 422
+    saved = client.put(access_path, json={"access_status": "confirmed", "access_description": "  Porta lateral.  "})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["name"] == places["building"]["name"]
+    public = client.get(public_path).json()["place"]
+    assert (public["access_status"], public["access_description"]) == ("confirmed", "Porta lateral.")
+    assert client.put(access_path, json={"access_status": None, "access_description": "  "}).status_code == 200
+    public = client.get(public_path).json()["place"]
+    assert (public["access_status"], public["access_description"]) == (None, None)
+
+
 def test_anapolis_catalog_prepares_existing_blocks_and_preserves_later_edits(client, db):
     campus, places, slug = _places(client, db)
     campus_id = campus["id"]

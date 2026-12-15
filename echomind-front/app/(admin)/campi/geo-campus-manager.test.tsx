@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
   campuses: { list: vi.fn(), prepareModel: vi.fn() },
-  buildings: { list: vi.fn(), rename: vi.fn() },
+  buildings: { list: vi.fn(), rename: vi.fn(), updateAccess: vi.fn() },
   spaces: { list: vi.fn(), update: vi.fn(), create: vi.fn() },
   landmarks: { list: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
 }));
@@ -68,6 +68,29 @@ describe("Gestão de referências do campus", () => {
     await user.type(description, "Descrição atualizada");
     await user.click(screen.getByRole("button", { name: "Salvar local interno" }));
     expect(api.spaces.update).toHaveBeenCalledWith(campus.id, space.id, expect.objectContaining({ description: "Descrição atualizada" }));
+  });
+  it("edita a referência de acesso da ficha da maquete e volta ao texto da maquete com os campos vazios", async () => {
+    const user = userEvent.setup();
+    const block = { id: "bloco-a", campus_id: campus.id, name: "Bloco A", category: "bloco", model_destination_id: "bloco-a",
+      public_code: "bloco-a", photos: [], active: true, entrance_lng: 0, entrance_lat: 0, description: null,
+      access_status: null, access_description: null };
+    api.campuses.list.mockResolvedValue([{ ...campus, model_key: "anapolis" }]);
+    api.campuses.prepareModel.mockResolvedValue(undefined);
+    api.buildings.list.mockResolvedValue([block]);
+    api.buildings.updateAccess.mockResolvedValue(undefined);
+    render(<GeoCampusManager />);
+    await user.click(await screen.findByRole("button", { name: "Maquete e satélite" }));
+    const status = screen.getByLabelText("Status da entrada");
+    expect(within(status).getByRole("option", { name: /Usar o da maquete/ })).toBeInTheDocument();
+    await user.selectOptions(status, "confirmed");
+    await user.type(screen.getByLabelText("Como chegar à entrada"), "  Porta lateral, ao lado da rampa.  ");
+    await user.click(screen.getByRole("button", { name: "Salvar referência de acesso" }));
+    expect(api.buildings.updateAccess).toHaveBeenCalledWith(campus.id, block.id,
+      { access_status: "confirmed", access_description: "Porta lateral, ao lado da rampa." });
+    await user.selectOptions(status, "");
+    await user.clear(screen.getByLabelText("Como chegar à entrada"));
+    await user.click(screen.getByRole("button", { name: "Salvar referência de acesso" }));
+    expect(api.buildings.updateAccess).toHaveBeenLastCalledWith(campus.id, block.id, { access_status: null, access_description: null });
   });
   it("permite cadastrar apenas pontos e abre fotos e QR Code após salvar", async () => {
     const user = userEvent.setup();

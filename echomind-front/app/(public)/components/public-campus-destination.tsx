@@ -51,8 +51,13 @@ export function PublicCampusDestination({ publicSlug, destination }: {
     ? result?.map?.spaces.filter((space) => space.active && space.campus_id === campus?.id && space.building_id === published.id)
     : undefined;
   const sources = anapolisDestinationSources(destination);
-  const accessStatus = destination.entry.status === "confirmed" ? "Entrada confirmada"
+  // O cadastro da instituição prevalece; sem ele, a ficha usa a referência da maquete.
+  const editedAccess = published?.type === "building" ? published : undefined;
+  const accessStatus = editedAccess?.access_status === "confirmed" ? "Entrada confirmada"
+    : editedAccess?.access_status === "unconfirmed" ? "Entrada a confirmar"
+    : destination.entry.status === "confirmed" ? "Entrada confirmada"
     : destination.entry.coordinates ? "Entrada a confirmar · ponto demonstrativo" : "Entrada a confirmar";
+  const accessDescription = editedAccess?.access_description || destination.entry.description;
   const returnHref = `/p/${encodeURIComponent(publicSlug)}?tab=locais`;
   const linkClass = "inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4";
 
@@ -86,7 +91,7 @@ export function PublicCampusDestination({ publicSlug, destination }: {
           <section aria-labelledby="destination-access" className="space-y-2 border-t border-border pt-5">
             <h2 id="destination-access" className="text-xl font-semibold">Referência de acesso</h2>
             <p className="text-sm font-medium text-muted-foreground">{accessStatus}</p>
-            <p className="leading-relaxed">{destination.entry.description}</p>
+            <p className="whitespace-pre-wrap leading-relaxed">{accessDescription}</p>
             {destination.photoNote && <p className="text-sm text-muted-foreground">{destination.photoNote}</p>}
           </section>
 
