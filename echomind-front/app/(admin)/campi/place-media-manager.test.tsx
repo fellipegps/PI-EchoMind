@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ upload: vi.fn(), delete: vi.fn(), content: vi.fn() }));
@@ -37,6 +37,72 @@ describe("PlaceMediaManager", () => {
     await waitFor(() => expect(props.onChanged).toHaveBeenCalledOnce());
     expect(api.upload).toHaveBeenCalledWith("campus", "building", "bloco", file, undefined);
     expect(target).toHaveTextContent("Arraste as fotos para cá");
+  });
+
+  it("mostra a prévia das fotos escolhidas e permite tirar uma da seleção", async () => {
+    const user = userEvent.setup();
+    api.upload.mockResolvedValue(photo);
+    render(<PlaceMediaManager {...props} />);
+    const first = new File(["a"], "entrada.jpg", { type: "image/jpeg" });
+    const second = new File(["b"], "fachada.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Adicionar fotos de referência"), [first, second]);
+    const selection = screen.getByRole("list", { name: "Fotos selecionadas para envio" });
+    expect(within(selection).getByRole("img", { name: "Prévia de entrada.jpg" })).toHaveAttribute("src", "blob:photo-preview");
+    expect(within(selection).getByRole("img", { name: "Prévia de fachada.png" })).toBeInTheDocument();
+    expect(createUrl).toHaveBeenCalledWith(first);
+    await user.click(screen.getByRole("button", { name: "Remover entrada.jpg da seleção" }));
+    expect(revokeUrl).toHaveBeenCalledOnce();
+    expect(within(selection).queryByRole("img", { name: "Prévia de entrada.jpg" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("fachada.png");
+    await user.click(screen.getByRole("button", { name: "Enviar fotos" }));
+    await waitFor(() => expect(props.onChanged).toHaveBeenCalledOnce());
+    expect(api.upload).toHaveBeenCalledOnce();
+    expect(api.upload.mock.calls[0][3]).toBe(second);
+    expect(screen.queryByRole("list", { name: "Fotos selecionadas para envio" })).not.toBeInTheDocument();
+    expect(revokeUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it("soma novas escolhas à seleção sem repetir o mesmo arquivo", async () => {
+    const user = userEvent.setup();
+    render(<PlaceMediaManager {...props} />);
+    const first = new File(["a"], "a.png", { type: "image/png" });
+    const second = new File(["b"], "b.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Adicionar fotos de referência"), first);
+    await user.upload(screen.getByLabelText("Adicionar fotos de referência"), [first, second]);
+    expect(within(screen.getByRole("list", { name: "Fotos selecionadas para envio" })).getAllByRole("img")).toHaveLength(2);
+    expect(screen.getByRole("status")).toHaveTextContent("2 fotos selecionadas");
+  });
+
+  it("mostra o progresso do envio e bloqueia a seleção enquanto envia", async () => {
+    const user = userEvent.setup();
+    const pending: Array<(value: typeof photo) => void> = [];
+    api.upload.mockImplementation(() => new Promise((done) => { pending.push(done); }));
+    render(<PlaceMediaManager {...props} />);
+    await user.upload(screen.getByLabelText("Adicionar fotos de referência"), [
+      new File(["a"], "a.png", { type: "image/png" }),
+      new File(["b"], "b.png", { type: "image/png" }),
+    ]);
+    await user.click(screen.getByRole("button", { name: "Enviar fotos" }));
+    const bar = screen.getByRole("progressbar", { name: "Progresso do envio das fotos" });
+    expect(bar).toHaveAttribute("aria-valuenow", "0");
+    expect(screen.getByText("Enviando foto 1 de 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enviando fotos..." })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Escolher fotos" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Remover a.png da seleção" })).not.toBeInTheDocument();
+    await act(async () => pending[0](photo));
+    expect(bar).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.getByText("Enviando foto 2 de 2")).toBeInTheDocument();
+    await act(async () => pending[1](photo));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(toast.success).toHaveBeenCalledWith("2 foto(s) adicionada(s).");
+  });
+
+  it("libera as prévias locais ao fechar o local", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<PlaceMediaManager {...props} />);
+    await user.upload(screen.getByLabelText("Adicionar fotos de referência"), new File(["a"], "a.png", { type: "image/png" }));
+    unmount();
+    expect(revokeUrl).toHaveBeenCalledWith("blob:photo-preview");
   });
 
   it("recusa formatos inválidos arrastados e mantém a seleção anterior", async () => {
