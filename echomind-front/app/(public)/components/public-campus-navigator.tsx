@@ -193,12 +193,14 @@ export function PublicCampusNavigator({ publicSlug, directoryTarget, map }: {
             return <article key={destination.id} className={styles.destination}>
               <Link className={cn(styles.destinationLink, mapControlFocus)} href={placeLinks[destination.id]}
                 aria-label={`Ver ficha de ${name}`}>
-                <span className={styles.destinationIcon}><Icon aria-hidden="true" className="size-5" /></span>
+                <span className={styles.destinationIcon} aria-hidden="true">
+                  {destination.shortName.length <= 3 ? destination.shortName : <Icon className="size-5" />}
+                </span>
                 <span>
                   <strong>{name}</strong>
                   <small>{destination.kind}</small>
                 </span>
-                <ChevronRight aria-hidden="true" className="size-4" />
+                <span aria-hidden="true" className={styles.sheetLabel}>Ficha<ChevronRight className="size-4" /></span>
               </Link>
               {matchingSpaces.length > 0 && <ul className="border-t border-border px-3" aria-label="Espaços encontrados">
                 {matchingSpaces.map((space) => <li key={space.id}>

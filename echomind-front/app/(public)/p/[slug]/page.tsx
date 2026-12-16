@@ -7,5 +7,5 @@ type PublicPortalPageProps = {
 
 export default async function PublicPortalPage({ params, searchParams }: PublicPortalPageProps) {
   const [{ slug }, { tab }] = await Promise.all([params, searchParams]);
-  return <PublicPortal publicSlug={slug} initialTab={tab === "locais" ? "locais" : "chat"} />;
+  return <PublicPortal publicSlug={slug} initialTab={tab === "locais" || tab === "eventos" ? tab : "chat"} />;
 }

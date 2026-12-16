@@ -1,0 +1,263 @@
+.overlay, .sheet {
+  --line: color-mix(in srgb, var(--muted-foreground) 24%, var(--card));
+  --tint: color-mix(in srgb, var(--primary) 8%, var(--card));
+  --inset: 24px;
+  container: place-panel / inline-size;
+  min-width: 0;
+  color: var(--card-foreground);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* O painel não acompanha a projeção do pino durante a rotação da maquete. */
+.overlay {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: min(6%, 96px);
+  transform: translateY(-50%);
+  width: clamp(360px, 36%, 556px);
+  max-height: calc(100% - 152px);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 20%), 0 2px 6px rgb(0 0 0 / 12%);
+}
+.header, .actions, .floor, .body h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.header {
+  flex: none;
+  padding: calc(var(--inset) * .85) var(--inset);
+  border-bottom: 1px solid var(--line);
+  gap: 14px;
+}
+.symbol {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  padding: 11px;
+  border-radius: 12px;
+  color: var(--primary);
+  background: var(--tint);
+}
+.title { flex: 1; min-width: 0; }
+.title p, .title small, .body small, .gallery figcaption, .empty, .noPhoto {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+.title p span { text-transform: capitalize; }
+.title h2 {
+  margin-top: 2px;
+  scroll-margin-top: 64px;
+  font-size: 23px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.body, .info, .gallery, .rooms {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 16px;
+}
+.body { padding: var(--inset); gap: var(--inset); }
+.overlay .body { min-height: 108px; overflow-y: auto; overscroll-behavior: contain; }
+.sheet .body { grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); }
+.sheet .gallery:only-child { width: min(100%, 760px); justify-self: center; }
+.body h3 { font-size: 15px; line-height: 1.5; font-weight: 600; }
+.body h3 span { color: var(--muted-foreground); font-size: 13px; }
+.body :is(h3, .item, .floor) > svg { width: 18px; height: 18px; flex: none; color: var(--primary); }
+.floor, .description { font-size: 15px; line-height: 1.6; }
+.description { white-space: pre-line; }
+.rooms { margin-top: 12px; gap: 8px; }
+.item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.item:hover, .item:focus-visible { background: var(--tint); border-color: var(--primary); }
+.item:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.item > span:first-of-type { flex: 1; min-width: 0; }
+.item strong { font-weight: 600; }
+.item small { display: block; margin-top: 3px; white-space: pre-line; }
+.level {
+  max-width: 35%;
+  font-size: 13px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  color: var(--primary);
+  background: var(--tint);
+}
+.block { margin-top: 12px; }
+.internal { padding-top: 16px; border-top: 1px solid var(--line); }
+.block[aria-pressed="true"], .room:has([aria-expanded="true"]) {
+  background: var(--tint);
+  border-color: var(--primary);
+}
+.room {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+}
+.room .item { background: transparent; border: 0; }
+.room:has(.item:hover) { border-color: var(--primary); }
+.item[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.details { display: grid; grid-template-rows: 1fr; }
+.details[aria-hidden="true"] { grid-template-rows: 0fr; visibility: hidden; }
+.details > div { overflow: hidden; min-height: 0; }
+.details p {
+  margin: 0 16px;
+  padding: 12px 0 16px;
+  border-top: 1px solid var(--line);
+  white-space: pre-line;
+  font-size: 14px;
+  line-height: 1.55;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .details { transition: grid-template-rows 180ms ease, visibility 180ms; }
+  .chevron { transition: transform 180ms ease; }
+  .slide:not([hidden]) { animation: revealPhoto 180ms ease-out; }
+}
+@keyframes revealPhoto { from { opacity: .5; } to { opacity: 1; } }
+
+.gallery { gap: 12px; }
+@container place-panel (width >= 774px) {
+  .sheet .gallery { position: sticky; top: 16px; align-self: start; }
+}
+.gallery figure { min-width: 0; }
+.frame, .empty {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--foreground) 5%, var(--background));
+}
+.frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 420px;
+  overflow: hidden;
+}
+.slide { width: 100%; height: 100%; min-height: 0; }
+.slide:not([hidden]) { display: grid; place-items: center; grid-template-rows: minmax(0, 1fr); }
+.slide[hidden] { display: none; }
+.noPhoto { padding: 14px; text-align: center; }
+.frame button {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  min-height: 38px;
+  border: 1px solid rgb(255 255 240 / 22%);
+  border-radius: 999px;
+  background: rgb(26 26 28 / 78%);
+  color: #fffff0;
+  cursor: pointer;
+}
+.frame button:is(:hover, :focus-visible) { background: #262628; }
+.frame button:focus-visible { outline: 2px solid #fffff0; outline-offset: 2px; }
+.previous, .next { top: 50%; transform: translateY(-50%); }
+.previous { left: 10px; }
+.next { right: 10px; }
+.frame button svg { width: 18px; height: 18px; }
+.frame .playback {
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 30px;
+  padding-inline: 12px;
+  gap: 7px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.frame .playback svg { width: 13px; height: 13px; }
+.photo { width: 100%; height: 100%; min-height: 0; min-width: 0; object-fit: contain; }
+.overlay .photo { object-fit: cover; }
+.gallery figcaption, .empty { margin-top: 10px; }
+.empty { padding: 16px; }
+.actions {
+  flex: none;
+  padding: calc(var(--inset) * .8) var(--inset);
+  border-top: 1px solid var(--line);
+}
+.actions button { flex: 1; padding-inline: 8px; white-space: normal; height: auto; min-height: 44px; }
+
+@container campus-viewer (width < 840px) {
+  .overlay { left: 16px; width: min(364px, 100% - 84px); }
+}
+@container campus-viewer (width < 560px) or (height < 510px) {
+  .overlay {
+    --inset: 14px;
+    left: 10px;
+    max-height: calc(100% - 140px);
+  }
+  .overlay .body { overflow: visible; flex: none; }
+}
+/* No celular a ficha vira uma folha compacta presa ao rodapé do mapa, deixando a maquete visível. */
+@container campus-viewer (width < 560px) {
+  .overlay {
+    --inset: 12px;
+    top: auto;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: min(46%, 280px);
+    transform: none;
+    border-radius: 12px;
+  }
+  .overlay .header { padding-block: 8px; gap: 10px; }
+  .overlay .symbol { width: 32px; height: 32px; padding: 7px; border-radius: 9px; }
+  .overlay .title p { font-size: 12px; line-height: 1.35; }
+  .overlay .title h2 { margin-top: 0; font-size: 17px; }
+  .overlay .header button { width: 36px; height: 36px; min-height: 36px; }
+  .overlay .body { gap: 12px; }
+  .overlay .body h3 { font-size: 14px; }
+  .overlay .rooms { margin-top: 8px; gap: 6px; }
+  .overlay .item { padding: 8px 10px; font-size: 13px; }
+  .overlay .frame { max-height: 150px; }
+  .overlay .actions { padding-block: 8px; }
+  .overlay .actions button { min-height: 38px; }
+}
+/* No mapa sem maquete, os controles de zoom ficam à esquerda. */
+@container campus-viewer (width < 1100px) {
+  [role="application"] + div .overlay { left: 66px; }
+}
+@container place-panel (width < 450px) {
+  .header, .actions, .body { padding: 14px; gap: 10px; }
+  .header { flex-wrap: wrap; }
+  .title h2 { font-size: 19px; }
+  .title { flex-basis: 45%; }
+  .symbol { width: 36px; height: 36px; padding: 8px; }
+  .item { gap: 8px; padding: 12px; font-size: 14px; }
+  .actions button { font-size: 13px; line-height: 1.25; }
+  .info, .gallery { gap: 10px; }
+}
+@container place-panel (width < 320px) {
+  .actions { flex-direction: column; align-items: stretch; }
+  .actions button { flex: auto; }
+  .header .symbol { display: none; }
+  .item { flex-wrap: wrap; }
+  .item > span:first-of-type { flex-basis: 55%; }
+}

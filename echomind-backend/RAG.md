@@ -188,6 +188,26 @@ a fonte ("Se eu faltar muito eu reprovo?"), cuja distância cai na mesma faixa
 das perguntas fora do escopo. É a troca escolhida: menos respostas apoiadas em
 fontes erradas e menos tokens por pergunta.
 
+### Avaliação completa para o TCC (recuperação + geração)
+
+`scripts/eval_tcc.py` amplia a eval acima para a base real da UniEVANGÉLICA
+(10 documentos em `evals/tcc/retrieval_corpus/`, 214 perguntas em 12
+categorias em `evals/tcc/dataset_unievangelica.json`) e avalia também a
+resposta gerada: correção contra uma resposta de referência, fidelidade ao
+contexto, alucinação e recusa correta fora do escopo, com um juiz LLM de outra
+família (e um segundo juiz para medir a concordância), intervalos de confiança
+de 95% (Wilson e bootstrap), McNemar nas ablações, AUC/ROC da distância e uma
+planilha de revisão humana. Nada é gravado no Supabase: o banco é um Postgres
+local descartável ou SQLite em memória. Como usar, cota da Groq e
+interpretação: `evals/tcc/README.md`. O relatório fica em
+`evals/tcc/relatorio/relatorio_avaliacao.html`.
+
+`scripts/eval_security.py` ataca a mesma cópia local com SQL injection (busca
+lexical, recuperação e rotas HTTP, com o LLM trocado por um falso) e com prompt
+injection no modelo de produção (ataques diretos, histórico forjado, fontes
+forçadas no contexto e documento envenenado). Resultado e recomendações em
+`evals/security/RELATORIO_SEGURANCA.md`.
+
 ### Calibração do threshold
 
 O default de `SIMILARITY_THRESHOLD` é `0.12`, com uma segunda faixa até

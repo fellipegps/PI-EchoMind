@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { Headset, MapPinned, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -60,6 +62,19 @@ export function PrivacySettingsCard({ value, companyName, onChange, onSave, savi
             : "Informações de privacidade incompletas. Você pode continuar testando o chat."}</p>
         </CardHeader>
         <CardContent className="space-y-4">
+          <nav aria-label="Políticas e contato"
+            className="flex flex-wrap gap-x-6 gap-y-1 border-b pb-3 text-sm font-medium text-primary">
+            <Link href="/privacidade" className="inline-flex min-h-11 items-center gap-2 hover:underline">
+              <ShieldCheck aria-hidden="true" className="size-4" />Aviso de privacidade
+            </Link>
+            <Link href="/privacidade#contato-equipe" className="inline-flex min-h-11 items-center gap-2 hover:underline">
+              <Headset aria-hidden="true" className="size-4" />Falar com a equipe EchoMind
+            </Link>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-2 hover:underline">
+              <MapPinned aria-hidden="true" className="size-4" />Licença do OpenStreetMap
+            </a>
+          </nav>
           <div className="space-y-2"><Label htmlFor="privacy-controller">Instituição responsável pelos dados</Label>
             <Input id="privacy-controller" minLength={2} maxLength={200} value={value.privacy_controller ?? ""} onChange={e => onChange({ privacy_controller: e.target.value })} aria-describedby="privacy-controller-help" />
             <p id="privacy-controller-help" className="text-sm text-muted-foreground">Em geral é a própria instituição, por isso o campo vem preenchido com o nome cadastrado. Altere apenas se outra entidade decide como os dados são usados, como a mantenedora.</p>

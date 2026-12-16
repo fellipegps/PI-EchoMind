@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>EchoMind</title>
+  <style>
+    svg { color: #262628 }
+    @media (prefers-color-scheme: dark) {
+      svg { color: #fffff0 }
+    }
+  </style>
+  <g fill="currentColor">
+    <path d="M32 18Q32 32 46 32Q32 32 32 46Q32 32 18 32Q32 32 32 18Z"/>
+    <g id="branches">
+      <path d="M32 32V4M32 25C32 16 23 20 21 11M32 25C32 16 41 20 43 11"
+            fill="none" stroke="currentColor" stroke-width="3.2"/>
+      <circle cx="32" cy="4" r="3.6"/>
+      <circle cx="21" cy="11" r="2.9"/>
+      <circle cx="43" cy="11" r="2.9"/>
+      <path d="M32 32H7M39 32C50 32 46 23 55 19M39 32C50 32 46 41 55 45"
+            fill="none" stroke="currentColor" stroke-width="3.2"/>
+      <circle cx="7" cy="32" r="3"/>
+      <circle cx="55" cy="19" r="3.4"/>
+      <circle cx="55" cy="45" r="3.4"/>
+    </g>
+    <use href="#branches" transform="rotate(180 32 32)"/>
+  </g>
+</svg>

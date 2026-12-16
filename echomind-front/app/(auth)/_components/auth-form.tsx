@@ -1,9 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2 } from "lucide-react";
-import { EchoMindBrand } from "@/components/echomind-brand";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -13,18 +11,15 @@ export function AuthPanel({ title, description, children }: {
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby="auth-title" className="space-y-6">
-      <header className="space-y-6 text-center">
-        <EchoMindBrand className="text-xl leading-7" />
-        <div className="space-y-2">
-          <h1 id="auth-title" className="text-2xl leading-8 font-semibold tracking-tight">{title}</h1>
-          <p className="text-base leading-6 text-muted-foreground">{description}</p>
-        </div>
+    <section aria-labelledby="auth-title" className="space-y-8">
+      <header className="space-y-1.5">
+        <h1 id="auth-title" className="text-2xl leading-8 font-[650] tracking-[-0.7px]">{title}</h1>
+        <p className="text-sm leading-6 text-muted-foreground">{description}</p>
       </header>
-      <Card className="rounded-3xl p-6 sm:p-8">{children}</Card>
-      <p className="text-center text-sm leading-5 text-muted-foreground">
+      {children}
+      <p className="border-t border-border pt-5 text-xs leading-5 text-muted-foreground">
         Usamos seus dados para administrar sua conta e a instituição.{" "}
-        <Link href="/privacidade" className="underline underline-offset-4">Aviso de privacidade</Link>
+        <Link href="/privacidade" className="text-primary underline underline-offset-4 hover:text-primary-hover">Aviso de privacidade</Link>
       </p>
     </section>
   );
@@ -42,7 +37,7 @@ export function AuthField({ id, label, ...props }: ComponentProps<typeof Input> 
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} {...props} />
+      <Input id={id} className="h-11 bg-background" {...props} />
     </div>
   );
 }
@@ -53,7 +48,7 @@ export function AuthActions({ children }: { children: ReactNode }) {
 
 export function AuthSubmit({ loading, children }: { loading: boolean; children: ReactNode }) {
   return (
-    <Button type="submit" className="w-full" disabled={loading} aria-busy={loading}>
+    <Button type="submit" className="h-11 w-full" disabled={loading} aria-busy={loading}>
       {loading ? <span aria-hidden="true" className="animate-spin motion-reduce:animate-none"><Loader2 className="size-4" /></span> : null}
       {children}
     </Button>

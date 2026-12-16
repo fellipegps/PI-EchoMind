@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -33,7 +32,10 @@ import {
   MessageSquarePlus,
   ChevronDown,
   ChevronUp,
-  HelpCircle,
+  Inbox,
+  MessageCircleCheck,
+  Clock3,
+  ClipboardList,
   Ban,
   BookOpen,
   Pencil,
@@ -42,11 +44,17 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/page-header";
-import { PageContainer } from "@/components/page-container";
 import { Label } from "@/components/ui/label";
 import { unansweredApi } from "@/lib/api";
 import type { UnansweredQuestion } from "@/lib/api";
+import knowledge from "../base-de-conhecimento/knowledge-base.module.css";
+import styles from "./triage.module.css";
+
+const FILTERS = [
+  { status: "pending", label: "Pendentes", icon: Clock3, empty: "Nenhuma pergunta pendente." },
+  { status: "review", label: "Revisar", icon: ClipboardList, empty: "Nenhuma pergunta para revisar." },
+  { status: "ignored", label: "Ignoradas", icon: Ban, empty: "Nenhuma pergunta ignorada." },
+] as const;
 
 const REVIEW_REASON_LABELS: Record<string, string> = {
   abusive_language: "linguagem inadequada",
@@ -61,7 +69,9 @@ export default function UnansweredQuestions() {
   const [questions, setQuestions] = useState<UnansweredQuestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState<"pending" | "review" | "ignored">("pending");
+  const [selectedFilter, setSelectedFilter] = useState<(typeof FILTERS)[number]>(FILTERS[0]);
+  const selectedStatus = selectedFilter.status;
+  const EmptyIcon = search ? Search : selectedStatus === "pending" ? MessageCircleCheck : Inbox;
   const [expanded, setExpanded] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
   const [editedQuestion, setEditedQuestion] = useState("");
@@ -168,145 +178,141 @@ export default function UnansweredQuestions() {
       year: "numeric",
     });
 
-  if (loading) {
-    return (
-      <PageContainer variant="standard">
-        <PageHeader title="Perguntas Não Respondidas" description="Analise o que o EchoMind ainda não sabe e transforme em conhecimento oficial." />
-        <div role="status" aria-label="Carregando perguntas" className="space-y-4">
-          <span className="sr-only">Carregando perguntas...</span>
-          <Skeleton className="h-11 w-full max-w-md" />
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-32 w-full" />
-        </div>
-      </PageContainer>
-    );
-  }
-
   return (
-    <PageContainer variant="standard">
-      <PageHeader title="Perguntas Não Respondidas" description="Analise o que o EchoMind ainda não sabe e transforme em conhecimento oficial." />
+    <div className={`${knowledge.page} ${styles.triage}`}>
+      <div role="group" aria-label="Filtrar perguntas" className={styles.filters} data-status={selectedStatus}>
+        {FILTERS.map((filter) => {
+          const { status, label, icon: Icon } = filter;
+          const count = questions.filter((q) => q.triage_status === status).length;
+          return (
+            <Button
+              key={status}
+              type="button"
+              variant="ghost"
+              className={styles.filter}
+              aria-label={loading ? label : `${label} (${count})`}
+              aria-pressed={selectedStatus === status}
+              disabled={loading}
+              onClick={() => setSelectedFilter(filter)}
+            >
+              <Icon aria-hidden="true" />
+              {label}
+              <span className={styles.count}>{loading ? "…" : count}</span>
+            </Button>
+          );
+        })}
+      </div>
 
-      <section aria-label="Triagem de perguntas" className="min-w-0 space-y-6">
-        <div role="group" className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap" aria-label="Filtrar perguntas">
-          <Button variant={selectedStatus === "pending" ? "default" : "outline"} onClick={() => setSelectedStatus("pending")} aria-pressed={selectedStatus === "pending"}>
-            Pendentes ({questions.filter((q) => q.triage_status === "pending").length})
-          </Button>
-          <Button variant={selectedStatus === "review" ? "default" : "outline"} onClick={() => setSelectedStatus("review")} aria-pressed={selectedStatus === "review"}>
-            Revisar ({questions.filter((q) => q.triage_status === "review").length})
-          </Button>
-          <Button variant={selectedStatus === "ignored" ? "default" : "outline"} onClick={() => setSelectedStatus("ignored")} aria-pressed={selectedStatus === "ignored"}>
-            Ignoradas ({questions.filter((q) => q.triage_status === "ignored").length})
-          </Button>
+      <header className={knowledge.heading}>
+        <h1>Perguntas Não Respondidas</h1>
+        <p>Analise o que o EchoMind ainda não sabe e transforme em conhecimento oficial.</p>
+      </header>
+
+      <section aria-label="Triagem de perguntas" className={knowledge.section}>
+        <div className={`relative ${knowledge.search}`}>
+          <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input id="triage-search" aria-label="Buscar por pergunta ou variação" placeholder="Pesquisar perguntas..."
+            value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10" />
         </div>
 
-        <div className="max-w-xl space-y-2">
-          <Label htmlFor="triage-search">Buscar por pergunta ou variação</Label>
-          <div className="relative">
-            <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input id="triage-search" placeholder="Pesquisar perguntas..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10" />
-          </div>
-        </div>
-
-        <div className="grid min-w-0 gap-4">
-          {filtered.map((q) => (
-            <article key={q.id} aria-labelledby={`triage-question-${q.id}`} className="min-w-0">
-              <Card className="min-w-0">
-                <CardContent className="p-4 md:p-6">
-                  <div className="flex min-w-0 flex-col justify-between gap-6 xl:flex-row xl:items-start">
-                    <div className="min-w-0 flex-1 space-y-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="secondary">{q.count} {q.count === 1 ? "ocorrência" : "ocorrências"}</Badge>
-                        <Badge variant={q.triage_status === "review" ? "warning" : q.triage_status === "ignored" ? "secondary" : "outline"}>
-                          {q.triage_status === "pending" ? "Pendente" : q.triage_status === "review" ? "Em revisão" : "Ignorada"}
-                        </Badge>
-                      </div>
-                      <h2 id={`triage-question-${q.id}`} className="text-lg leading-7 font-semibold [overflow-wrap:anywhere]">{q.canonical_question}</h2>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                        <span>Primeira vez: {formatDate(q.first_asked)}</span>
-                        <span>Última vez: {formatDate(q.last_asked)}</span>
-                      </div>
-                      {q.triage_status === "review" && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">Revisão necessária: {REVIEW_REASON_LABELS[q.triage_reason ?? ""] ?? "avaliação manual"}.</p>}
-                      {q.triage_status === "ignored" && <p className="text-sm text-muted-foreground">{q.triage_reason === "ignored_by_admin" ? "Ignorada pelo administrador." : "Filtrada como mensagem sem pergunta aproveitável."}</p>}
-
-                      {q.similar_questions.length > 0 && (
-                        <div className="space-y-3">
-                          <Button type="button" variant="ghost" aria-expanded={expanded === q.id} aria-controls={`triage-variants-${q.id}`} aria-describedby={`triage-question-${q.id}`} onClick={() => setExpanded(expanded === q.id ? null : q.id)} className="h-auto min-h-11 max-w-full justify-start px-3 py-2 text-left whitespace-normal text-primary">
-                            {expanded === q.id ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-                            Ver {q.similar_questions.length} variações detectadas
-                          </Button>
-                          {expanded === q.id && (
-                            <ul id={`triage-variants-${q.id}`} aria-label="Variações detectadas" className="space-y-3 rounded-lg border border-border bg-muted p-4 text-sm text-muted-foreground">
-                              {q.similar_questions.map((sq, i) => <li key={i} className="[overflow-wrap:anywhere]">&quot;{sq}&quot;</li>)}
-                            </ul>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex min-w-0 flex-wrap items-center gap-2 xl:max-w-64 xl:justify-end">
-                      {q.triage_status === "ignored" && <Button variant="outline" aria-describedby={`triage-question-${q.id}`} onClick={() => restoreQuestion(q.id)}><RotateCcw aria-hidden="true" />Restaurar</Button>}
-                      {q.triage_status === "review" && <Button variant="outline" aria-describedby={`triage-question-${q.id}`} onClick={() => approveQuestion(q.id)}><Check aria-hidden="true" />Enviar para pendentes</Button>}
-                      {q.triage_status === "pending" && (
-                        <Dialog onOpenChange={(open) => { if (open) { setEditedQuestion(q.canonical_question); } else { setAnswer(""); setEditedQuestion(""); } }}>
-                          <DialogTrigger asChild><Button aria-describedby={`triage-question-${q.id}`}><MessageSquarePlus aria-hidden="true" />Responder</Button></DialogTrigger>
-                          <DialogContent className="max-h-[calc(100dvh-2rem)] min-w-0 overflow-y-auto sm:max-w-xl">
-                            <DialogHeader className="pr-8 text-left">
-                              <DialogTitle className="text-xl leading-7">Criar FAQ Oficial</DialogTitle>
-                              <DialogDescription>Revise a pergunta e escreva a resposta para criar uma <strong>FAQ oficial</strong> visível no painel de Base de Conhecimento. Remova nomes, CPF, contatos e outras informações pessoais da pergunta e da resposta: o conteúdo poderá aparecer no chat público.</DialogDescription>
-                            </DialogHeader>
-                            <div className="min-w-0 space-y-2">
-                              <Label htmlFor={`question-${q.id}`}><Pencil aria-hidden="true" className="size-4" />Pergunta (editável)</Label>
-                              <Input id={`question-${q.id}`} value={editedQuestion} onChange={(e) => setEditedQuestion(e.target.value)} placeholder="Pergunta do usuário..." />
-                              {editedQuestion !== q.canonical_question && <p tabIndex={0} aria-label="Pergunta original" className="max-h-[20dvh] overflow-y-auto rounded-sm text-xs text-muted-foreground [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">Original: &quot;{q.canonical_question}&quot;</p>}
-                            </div>
-                            <div className="min-w-0 space-y-2">
-                              <Label htmlFor={`answer-${q.id}`}>Resposta</Label>
-                              <Textarea id={`answer-${q.id}`} placeholder="Digite aqui a resposta que a IA deve fornecer..." value={answer} onChange={(e) => setAnswer(e.target.value)} rows={5} className="max-h-[25dvh] min-h-24 resize-none overflow-y-auto [field-sizing:fixed]" />
-                            </div>
-                            <p className="text-sm text-muted-foreground">A FAQ será indexada no RAG e ficará visível no painel de <span className="font-medium text-foreground">Base de Conhecimento</span>. Ideal para respostas que a instituição quer expor publicamente.</p>
-                            <DialogFooter>
-                              <Button variant="outline" onClick={() => { setAnswer(""); setEditedQuestion(q.canonical_question); }}>Limpar</Button>
-                              <Button onClick={() => convertToFaq(q.id)} disabled={converting === q.id} aria-busy={converting === q.id}>
-                                {converting === q.id ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <BookOpen aria-hidden="true" />}
-                                {converting === q.id ? "Salvando…" : "Salvar no FAQ"}
-                              </Button>
-                            </DialogFooter>
-                          </DialogContent>
-                        </Dialog>
-                      )}
-                      {q.triage_status !== "ignored" && (
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild><Button variant="outline" size="icon" aria-label="Ignorar pergunta" aria-describedby={`triage-question-${q.id}`} disabled={deleting === q.id}><Ban aria-hidden="true" /></Button></AlertDialogTrigger>
-                          <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-                            <AlertDialogHeader className="text-left">
-                              <AlertDialogTitle>Ignorar pergunta?</AlertDialogTitle>
-                              <AlertDialogDescription tabIndex={0} aria-label="Efeito de ignorar" className="max-h-[40dvh] overflow-y-auto rounded-sm [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                                A pergunta <span className="font-semibold text-foreground">&quot;{q.canonical_question}&quot;</span> deixará de aparecer nesta lista. Repetições iguais e as variações já identificadas também serão ignoradas.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter className="gap-2 sm:space-x-0">
-                              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => ignoreQuestion(q.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive hover:shadow-sm">Ignorar</AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      )}
-                    </div>
+        <Card className={`${knowledge.faqListCard} ${styles.list}`}>
+          <CardContent key={selectedStatus} className={styles.results}>
+            {loading && (
+              <div role="status" aria-label="Carregando perguntas" className={styles.message}>
+                <Loader2 aria-hidden="true" className="size-6 animate-spin motion-reduce:animate-none" />
+                Carregando perguntas...
+              </div>
+            )}
+            {!loading && filtered.length === 0 && (
+              <div role="status" className={styles.message}>
+                <EmptyIcon className={styles.emptyIcon} aria-hidden="true" />
+                <p>{search ? "Nenhum resultado para esta busca." : selectedFilter.empty}</p>
+              </div>
+            )}
+            {filtered.map((q) => (
+              <article key={q.id} aria-labelledby={`triage-question-${q.id}`} className={`${knowledge.faqRow} ${styles.row}`}>
+                <div className={styles.question}>
+                  <h2 id={`triage-question-${q.id}`}>{q.canonical_question}</h2>
+                  <div className={styles.metadata}>
+                    <Badge variant="secondary">{q.count} {q.count === 1 ? "ocorrência" : "ocorrências"}</Badge>
+                    <span>Primeira vez: {formatDate(q.first_asked)}</span>
+                    <span>Última vez: {formatDate(q.last_asked)}</span>
                   </div>
-                </CardContent>
-              </Card>
-            </article>
-          ))}
-          {filtered.length === 0 && (
-            <Card className="min-w-0 border-dashed">
-              <CardContent className="flex flex-col items-center gap-3 px-4 py-12 text-center" role="status">
-                <HelpCircle aria-hidden="true" className="size-10 text-muted-foreground" />
-                <p className="text-base text-muted-foreground [overflow-wrap:anywhere]">{search ? "Nenhum resultado para esta busca." : selectedStatus === "pending" ? "Nenhuma pergunta pendente." : selectedStatus === "review" ? "Nenhuma pergunta para revisar." : "Nenhuma pergunta ignorada."}</p>
-              </CardContent>
-            </Card>
-          )}
-        </div>
+                  {q.triage_status === "review" && <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">Revisão necessária: {REVIEW_REASON_LABELS[q.triage_reason ?? ""] ?? "avaliação manual"}.</p>}
+                  {q.triage_status === "ignored" && <p className="text-sm text-muted-foreground">{q.triage_reason === "ignored_by_admin" ? "Ignorada pelo administrador." : "Filtrada como mensagem sem pergunta aproveitável."}</p>}
+
+                  {q.similar_questions.length > 0 && (
+                    <div className="space-y-3">
+                      <Button type="button" variant="ghost" aria-expanded={expanded === q.id} aria-controls={`triage-variants-${q.id}`} aria-describedby={`triage-question-${q.id}`} onClick={() => setExpanded(expanded === q.id ? null : q.id)} className="h-auto min-h-11 max-w-full justify-start px-3 py-2 text-left whitespace-normal text-primary">
+                        {expanded === q.id ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+                        Ver {q.similar_questions.length} variações detectadas
+                      </Button>
+                      {expanded === q.id && (
+                        <ul id={`triage-variants-${q.id}`} aria-label="Variações detectadas" className="space-y-3 rounded-lg border border-border bg-muted p-4 text-sm text-muted-foreground">
+                          {q.similar_questions.map((sq, i) => <li key={i} className="[overflow-wrap:anywhere]">&quot;{sq}&quot;</li>)}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <Badge className={styles.status} variant={q.triage_status === "review" ? "default" : "secondary"}>
+                  {q.triage_status === "pending" ? "Pendente" : q.triage_status === "review" ? "Em revisão" : "Ignorada"}
+                </Badge>
+                <div className={styles.actions}>
+                  {q.triage_status === "ignored" && <Button variant="outline" aria-describedby={`triage-question-${q.id}`} onClick={() => restoreQuestion(q.id)}><RotateCcw aria-hidden="true" />Restaurar</Button>}
+                  {q.triage_status === "review" && <Button variant="outline" aria-describedby={`triage-question-${q.id}`} onClick={() => approveQuestion(q.id)}><Check aria-hidden="true" />Enviar para pendentes</Button>}
+                  {q.triage_status === "pending" && (
+                    <Dialog onOpenChange={(open) => { if (open) { setEditedQuestion(q.canonical_question); } else { setAnswer(""); setEditedQuestion(""); } }}>
+                      <DialogTrigger asChild><Button aria-describedby={`triage-question-${q.id}`}><MessageSquarePlus aria-hidden="true" />Responder</Button></DialogTrigger>
+                      <DialogContent className={`${knowledge.dialog} ${styles.dialog}`}>
+                        <DialogHeader className="pr-8 text-left">
+                          <DialogTitle className="text-xl leading-7">Criar FAQ Oficial</DialogTitle>
+                          <DialogDescription>Revise a pergunta e escreva a resposta para criar uma <strong>FAQ oficial</strong> visível no painel de Base de Conhecimento. Remova nomes, CPF, contatos e outras informações pessoais da pergunta e da resposta: o conteúdo poderá aparecer no chat público.</DialogDescription>
+                        </DialogHeader>
+                        <div className="min-w-0 space-y-2">
+                          <Label htmlFor={`question-${q.id}`}><Pencil aria-hidden="true" className="size-4" />Pergunta (editável)</Label>
+                          <Input id={`question-${q.id}`} value={editedQuestion} onChange={(e) => setEditedQuestion(e.target.value)} placeholder="Pergunta do usuário..." />
+                          {editedQuestion !== q.canonical_question && <p tabIndex={0} aria-label="Pergunta original" className="max-h-[20dvh] overflow-y-auto rounded-sm text-xs text-muted-foreground [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">Original: &quot;{q.canonical_question}&quot;</p>}
+                        </div>
+                        <div className="min-w-0 space-y-2">
+                          <Label htmlFor={`answer-${q.id}`}>Resposta</Label>
+                          <Textarea id={`answer-${q.id}`} placeholder="Digite aqui a resposta que a IA deve fornecer..." value={answer} onChange={(e) => setAnswer(e.target.value)} rows={5} className="max-h-[25dvh] min-h-24 resize-none overflow-y-auto [field-sizing:fixed]" />
+                        </div>
+                        <p className="text-sm text-muted-foreground">A FAQ será indexada no RAG e ficará visível no painel de <span className="font-medium text-foreground">Base de Conhecimento</span>. Ideal para respostas que a instituição quer expor publicamente.</p>
+                        <DialogFooter>
+                          <Button variant="outline" onClick={() => { setAnswer(""); setEditedQuestion(q.canonical_question); }}>Limpar</Button>
+                          <Button onClick={() => convertToFaq(q.id)} disabled={converting === q.id} aria-busy={converting === q.id}>
+                            {converting === q.id ? <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <BookOpen aria-hidden="true" />}
+                            {converting === q.id ? "Salvando…" : "Salvar no FAQ"}
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  )}
+                  {q.triage_status !== "ignored" && (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild><Button variant="outline" size="icon" aria-label="Ignorar pergunta" title="Ignorar pergunta" aria-describedby={`triage-question-${q.id}`} disabled={deleting === q.id}><Ban aria-hidden="true" /></Button></AlertDialogTrigger>
+                      <AlertDialogContent className={`${knowledge.dialog} ${styles.dialog} ${styles.confirm}`}>
+                        <AlertDialogHeader className="text-left">
+                          <AlertDialogTitle>Ignorar pergunta?</AlertDialogTitle>
+                          <AlertDialogDescription tabIndex={0} aria-label="Efeito de ignorar" className="max-h-[40dvh] overflow-y-auto rounded-sm [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                            A pergunta <span className="font-semibold text-foreground">&quot;{q.canonical_question}&quot;</span> deixará de aparecer nesta lista. Repetições iguais e as variações já identificadas também serão ignoradas.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter className="gap-2 sm:space-x-0">
+                          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => ignoreQuestion(q.id)} className={styles.ignore}>Ignorar</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  )}
+                </div>
+              </article>
+            ))}
+          </CardContent>
+        </Card>
       </section>
-    </PageContainer>
+    </div>
   );
 }

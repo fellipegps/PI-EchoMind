@@ -24,6 +24,7 @@ import {
   type KnowledgeDocument,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import styles from "../knowledge-base.module.css";
 
 const POLLING_INTERVAL_MS = 2_000;
 const BYTES_PER_MEGABYTE = 1024 * 1024;
@@ -113,7 +114,7 @@ function compactMetadata(metadata: DocumentUploadMetadata): DocumentUploadMetada
   return compacted;
 }
 
-export function DocumentTab() {
+export function DocumentTab({ active = true }: { active?: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const mountedRef = useRef(false);
   const listVersionRef = useRef(0);
@@ -222,11 +223,11 @@ export function DocumentTab() {
   );
 
   useEffect(() => {
-    if (!hasActiveDocuments || listingState.pending || isUploading || deletingId !== null) return;
+    if (!active || !hasActiveDocuments || listingState.pending || isUploading || deletingId !== null) return;
 
     const timer = setTimeout(() => void loadDocuments("poll"), POLLING_INTERVAL_MS);
     return () => clearTimeout(timer);
-  }, [hasActiveDocuments, listingState, isUploading, deletingId, loadDocuments]);
+  }, [active, hasActiveDocuments, listingState, isUploading, deletingId, loadDocuments]);
 
   const beginMutation = () => {
     mutationCountRef.current += 1;
@@ -373,14 +374,14 @@ export function DocumentTab() {
   const canSelectFile = !isUploading && maxFileSizeBytes !== null;
 
   return (
-    <section className="min-w-0 space-y-6" aria-label="Gestão de documentos">
-      <Card className="min-w-0">
-        <CardHeader className="gap-2">
+    <section className={styles.section} aria-label="Gestão de documentos">
+      <Card className={styles.documentCard}>
+        <CardHeader className={styles.documentHeader}>
           <CardTitle><h2 className="text-lg font-semibold">Adicionar documento</h2></CardTitle>
           <p className="text-sm text-muted-foreground">Selecione um documento para alimentar a base de conhecimento do agente.</p>
           <p className="text-sm text-muted-foreground">O conteúdo pode aparecer nas respostas do chat público e ser enviado à Groq. Envie somente documentos autorizados para divulgação, sem dados pessoais ou informações sigilosas.</p>
         </CardHeader>
-        <CardContent className="min-w-0 space-y-6">
+        <CardContent className={styles.documentBody}>
           <div
             data-testid="document-dropzone"
             onDragOver={(event) => {
@@ -390,9 +391,9 @@ export function DocumentTab() {
             onDragLeave={() => setIsDragging(false)}
             onDrop={handleDrop}
             className={cn(
-              "flex min-h-56 min-w-0 flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors motion-reduce:transition-none md:px-6",
-              isDragging ? "border-primary bg-accent" : "border-border bg-card",
-              canSelectFile ? "cursor-pointer hover:border-primary focus-within:border-ring" : "cursor-not-allowed bg-muted"
+              styles.dropzone,
+              isDragging ? styles.dropzoneDragging : styles.dropzoneIdle,
+              canSelectFile ? styles.dropzoneReady : styles.dropzoneDisabled
             )}
             role="group"
             aria-label="Seleção de documento"
@@ -404,7 +405,7 @@ export function DocumentTab() {
           >
             <input ref={inputRef} type="file" accept={ACCEPTED_FILES} className="hidden"
               aria-label="Selecionar documento" disabled={!canSelectFile} onChange={handleInputChange} />
-            <div className="mb-4 rounded-full bg-accent p-3 text-primary">
+            <div className={styles.uploadIcon}>
               <UploadCloud aria-hidden="true" className="size-7" />
             </div>
             <h3 className="text-base font-semibold">Arraste um documento para esta área</h3>
@@ -425,7 +426,7 @@ export function DocumentTab() {
 
           {selectedFile && (
             <form aria-label="Metadados do documento" aria-busy={isUploading}
-              className="min-w-0 space-y-6 rounded-xl border bg-card p-4 md:p-6" onSubmit={handleUpload}>
+              className={styles.metadataForm} onSubmit={handleUpload}>
               <div className="flex min-w-0 gap-3">
                 <FileText aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />
                 <div className="min-w-0 space-y-1">
@@ -437,7 +438,7 @@ export function DocumentTab() {
               </div>
               <div className="space-y-4">
                 <h3 className="text-sm font-semibold">Metadados opcionais</h3>
-                <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <div className={styles.metadataGrid}>
                   <div className="min-w-0 space-y-2">
                     <Label htmlFor="document-type">Tipo do documento</Label>
                     <Input id="document-type" value={metadata.document_type ?? ""}
@@ -498,13 +499,13 @@ export function DocumentTab() {
         </CardContent>
       </Card>
 
-      <Card className="min-w-0">
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+      <Card className={styles.documentCard}>
+        <CardHeader className={`${styles.documentHeader} ${styles.documentListHeader}`}>
           <CardTitle><h2 className="text-lg font-semibold">Documentos enviados</h2></CardTitle>
           <Badge variant="secondary">{documents.length} arquivo(s)</Badge>
         </CardHeader>
         <CardContent className="min-w-0 p-0">
-          <Table aria-label="Documentos enviados" className="block xl:table xl:table-fixed">
+          <Table aria-label="Documentos enviados" className={`block xl:table xl:table-fixed ${styles.documentTable}`}>
             <TableHeader className="hidden xl:table-header-group">
               <TableRow className="hover:bg-card">
                 <TableHead className="w-[30%] px-6">Arquivo</TableHead>

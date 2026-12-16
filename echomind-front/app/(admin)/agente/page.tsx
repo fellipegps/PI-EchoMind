@@ -3,22 +3,20 @@
 import { useState, useRef, useEffect, type ComponentProps } from "react";
 import Markdown from "react-markdown";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
-import { Send, Bot, User, Loader2, Eraser, MessageSquareDashed } from "lucide-react";
+import { useTheme } from "next-themes";
+import { Card } from "@/components/ui/card";
+import { Loader2, Eraser } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/page-container";
-import { streamChat } from "@/lib/api";
+import { configApi, streamChat } from "@/lib/api";
 import { remarkLinkifyUrls } from "@/lib/chat-links";
 import { supabase } from "@/lib/supabase";
+import { ChatComposer, ChatMessageRow } from "../../(public)/components/public-chat";
+import { PortalShell, type PortalTabId } from "../../(public)/components/public-portal-shell";
+import kiosk from "../../(public)/components/public-chat.module.css";
+import knowledge from "../base-de-conhecimento/knowledge-base.module.css";
+import { AgentWelcome } from "./agent-welcome";
+import styles from "./agent.module.css";
 
 interface Message {
   role: "user" | "assistant";
@@ -47,7 +45,7 @@ const markdownComponents = {
 // **negrito**, listas e links apareçam formatados também no chat de teste.
 function AssistantMarkdown({ text }: { text: string }) {
   return (
-    <div className="space-y-2 whitespace-normal [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li+li]:mt-1 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-sm [&_pre]:bg-background [&_pre]:p-3 [&_code]:font-mono [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground">
+    <div className="space-y-2 whitespace-normal text-base leading-6 [&_p]:whitespace-pre-wrap [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li+li]:mt-1 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-sm [&_pre]:bg-muted [&_pre]:p-3 [&_code]:font-mono [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground">
       <Markdown components={markdownComponents} remarkPlugins={remarkPlugins} skipHtml
         allowedElements={allowedElements} unwrapDisallowed>{text}</Markdown>
     </div>
@@ -55,11 +53,15 @@ function AssistantMarkdown({ text }: { text: string }) {
 }
 
 export default function ChatbotTest() {
+  const { resolvedTheme } = useTheme();
+  const [activeTab, setActiveTab] = useState<PortalTabId>("chat");
+  const [portal, setPortal] = useState<{ slug: string; name: string }>();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [tenantId, setTenantId] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   // Controla se o primeiro token já foi inserido como nova mensagem
   const firstTokenRef = useRef(true);
 
@@ -67,12 +69,30 @@ export default function ChatbotTest() {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, loading]);
+  }, [messages, loading, activeTab]);
+
+  // A conversa de teste usa o tenant autenticado. Só as demais abas precisam do endereço público.
+  const needsPortal = activeTab !== "chat" && !portal && Boolean(tenantId);
+  useEffect(() => {
+    if (!needsPortal) return;
+    let cancelled = false;
+    configApi.get()
+      .then(({ public_slug, company_name }) => {
+        if (!cancelled) setPortal({ slug: public_slug.trim(), name: company_name });
+      })
+      .catch(() => {
+        if (!cancelled) setPortal({ slug: "", name: "" });
+      });
+    return () => { cancelled = true; };
+  }, [needsPortal]);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      setTenantId(data.user?.id ?? "");
-    });
+    supabase.auth.getUser()
+      .then(({ data }) => {
+        if (data.user) setTenantId(data.user.id);
+        else setPortal({ slug: "", name: "" });
+      })
+      .catch(() => setPortal({ slug: "", name: "" }));
   }, []);
 
   const sendMessage = async () => {
@@ -126,6 +146,11 @@ export default function ChatbotTest() {
     );
   };
 
+  const changeTab = (tab: PortalTabId) => {
+    if (tenantId && portal?.slug === "" && tab !== "chat") setPortal(undefined);
+    setActiveTab(tab);
+  };
+
   const clearChat = () => {
     setMessages([]);
     toast.success("Conversa reiniciada");
@@ -141,130 +166,74 @@ export default function ChatbotTest() {
   const isWaiting =
     loading &&
     (messages.length === 0 || messages[messages.length - 1].role === "user");
+  const showWelcome = !messages.length && !loading;
 
   return (
-    <PageContainer>
-      <PageHeader title="Testar Agente" description="Valide as respostas da sua IA em tempo real" actions={
-        <Button variant="outline" size="sm" onClick={clearChat} className="gap-2">
-          <Eraser className="h-4 w-4" aria-hidden="true" />
-          Limpar
-        </Button>
-      } />
+    <PageContainer variant="wide" className={`${knowledge.page} ${styles.page} space-y-0 bg-transparent`}>
+      <header className={`${knowledge.heading} ${styles.heading}`}>
+        <h1>Testar Agente</h1>
+        <p>Valide as respostas da sua IA em tempo real.</p>
+      </header>
 
-      <Card className="h-[min(680px,calc(100dvh-12rem))] min-h-[420px] gap-0 overflow-hidden pb-0">
-        {/* shrink-0 garante que o header mantenha seu tamanho original */}
-        <CardHeader className="shrink-0 gap-0 border-b px-4 [.border-b]:pb-5 md:px-6">
-          <div className="flex items-start gap-3">
-            <div className="shrink-0 rounded-lg bg-primary/10 p-2.5">
-              <Bot className="h-5 w-5 text-primary" aria-hidden="true" />
-            </div>
-            <div>
-              <CardTitle><h2 className="text-lg">Chatbot de Teste</h2></CardTitle>
-              <CardDescription className="mt-1">
-                O agente responderá conforme as informações da Base de Conhecimento
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
+      <Card className={styles.chat}>
+        <header className={styles.chatHeader}>
+          <h2>Ambiente de teste</h2>
+          <Button type="button" variant="ghost" onClick={clearChat} disabled={loading || activeTab !== "chat"}>
+            <Eraser className="size-4" aria-hidden="true" />
+            Limpar
+          </Button>
+        </header>
 
-        {/* flex-1 e overflow-hidden aqui são essenciais para conter o scroll interno */}
-        <CardContent className="flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-          <div
-            ref={scrollRef}
-            role="log"
-            aria-label="Conversa de teste"
-            aria-live="polite"
-            aria-relevant="additions"
-            tabIndex={0}
-            className="min-h-0 flex-1 space-y-5 overflow-x-hidden overflow-y-auto scroll-smooth bg-muted/20 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:scroll-auto md:p-6"
-          >
-            {messages.length === 0 && !loading && (
-              <div className="flex h-full flex-col items-center justify-center space-y-3 text-center">
-                <div className="rounded-2xl border bg-card p-4 text-primary">
-                  <MessageSquareDashed className="h-7 w-7" aria-hidden="true" />
-                </div>
-                <p className="text-sm font-medium">Nenhuma mensagem enviada ainda.</p>
-                <p className="max-w-sm text-sm text-muted-foreground">Envie uma pergunta para testar as respostas da sua base de conhecimento.</p>
-              </div>
-            )}
-
-            {messages.map((msg, i) => (
-              <div
-                key={i}
-                className={`flex min-w-0 gap-2 md:gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-              >
-                {msg.role === "assistant" && (
-                  <div className="shrink-0 h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center border border-primary/20">
-                    <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
-                  </div>
-                )}
-
-                <div
-                  className={`min-w-0 max-w-[calc(100%-2.5rem)] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 [overflow-wrap:anywhere] md:max-w-[80%] ${msg.role === "user"
-                      ? "bg-primary text-primary-foreground rounded-tr-none"
-                      : "bg-muted border border-border rounded-tl-none"
-                    }`}
-                >
-                  <span className="sr-only">{msg.role === "user" ? "Você: " : "Agente: "}</span>
-                  {msg.role === "assistant" ? <AssistantMarkdown text={msg.content} /> : msg.content}
-                  {isStreaming && i === messages.length - 1 && (
-                    <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-current align-middle motion-reduce:animate-none" />
-                  )}
-                </div>
-
-                {msg.role === "user" && (
-                  <div className="shrink-0 h-8 w-8 rounded-full bg-accent flex items-center justify-center border border-border">
-                    <User className="h-4 w-4 text-accent-foreground" aria-hidden="true" />
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {isWaiting && (
-              <div className="flex items-start justify-start gap-3">
-                <div className="shrink-0 h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center border border-primary/20">
-                  <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
-                </div>
-                <div className="flex items-center gap-2 rounded-2xl rounded-tl-none border bg-muted px-4 py-3 text-sm text-muted-foreground">
-                  <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />
-                  Preparando resposta…
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* shrink-0 aqui impede que o campo de input "suma" quando houver muitas mensagens */}
-          <div className="shrink-0 space-y-2 border-t bg-card p-4 md:px-6">
-            <Label htmlFor="agent-message">Mensagem para o agente</Label>
-            <div className="mx-auto flex max-w-4xl gap-2">
-              <Input
-                id="agent-message"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendMessage()}
-                placeholder="Pergunte algo ao seu agente..."
-                disabled={loading}
-                className="h-11 min-w-0 bg-background"
+        <PortalShell activeTab={activeTab} onTabChange={changeTab}
+          companyName={portal?.name || "Portal Acadêmico"} publicSlug={portal?.slug}
+          previewTheme={resolvedTheme === "dark" ? "dark" : "light"}>
+          <section className={kiosk.chat} aria-label="Chat de teste">
+            {showWelcome && (
+              <AgentWelcome
+                key={tenantId}
+                tenantId={tenantId}
+                onSelect={(question) => {
+                  setInput(question);
+                  inputRef.current?.focus();
+                }}
               />
-              <Button
-                onClick={sendMessage}
-                disabled={loading || !input.trim() || !tenantId}
-                aria-label="Enviar mensagem"
-                aria-busy={loading}
-                className="h-11 w-11 shrink-0"
-              >
-                {loading ? (
-                  <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <Send aria-hidden="true" className="h-4 w-4" />
-                )}
-              </Button>
+            )}
+            <div
+              ref={scrollRef}
+              role="log"
+              aria-label="Conversa de teste"
+              aria-live="polite"
+              aria-relevant="additions text"
+              tabIndex={showWelcome ? -1 : 0}
+              className={showWelcome ? "sr-only" : kiosk.history}
+            >
+              {showWelcome && "Nenhuma mensagem enviada ainda."}
+              {messages.map((msg, i) => (
+                <ChatMessageRow role={msg.role} key={i}>
+                  <div className="whitespace-pre-wrap text-base leading-6">
+                    <span className="sr-only">{msg.role === "user" ? "Você: " : "Agente: "}</span>
+                    {msg.role === "assistant" ? <AssistantMarkdown text={msg.content} /> : msg.content}
+                    {isStreaming && i === messages.length - 1 && (
+                      <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-current align-middle motion-reduce:animate-none" />
+                    )}
+                  </div>
+                </ChatMessageRow>
+              ))}
+              {isWaiting && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                  Buscando a melhor resposta...
+                </p>
+              )}
             </div>
-            <p role="status" className="text-xs text-muted-foreground">
-              {isWaiting ? "Aguardando a primeira resposta do agente." : isStreaming ? "Recebendo resposta…" : "Enter para enviar. As respostas usam a base de conhecimento atual."}
+            <ChatComposer agentInput={inputRef} input={input} onInput={setInput}
+              onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}
+              sending={loading} blocked={loading || !tenantId} />
+            <p id="agent-status" role="status" className="sr-only">
+              {isWaiting ? "Aguardando a primeira resposta do agente." : isStreaming ? "Recebendo resposta…" : "Pressione Enter para enviar."}
             </p>
-          </div>
-        </CardContent>
+          </section>
+        </PortalShell>
       </Card>
     </PageContainer>
   );

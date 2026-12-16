@@ -64,6 +64,17 @@ describe("PublicPortal", () => {
     expect(screen.getByRole("region", { name: "Navegação geográfica do campus" })).toHaveTextContent("universidade");
     expect(screen.queryByRole("textbox", { name: "Digite sua pergunta" })).not.toBeInTheDocument();
   });
+  it("mantém ?tab= na URL igual à aba aberta, para o reload voltar à mesma aba", async () => {
+    window.history.replaceState(null, "", "/p/universidade?tab=eventos");
+    render(<PublicPortal publicSlug="universidade" initialTab="eventos" />);
+    await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
+    expect(window.location.search).toBe("?tab=eventos");
+    await userEvent.click(screen.getByRole("button", { name: "Chat" }));
+    expect(window.location.search).toBe("");
+    await userEvent.click(screen.getByRole("button", { name: "Locais" }));
+    expect(window.location.search).toBe("?tab=locais");
+    window.history.replaceState(null, "", "/");
+  });
   it("permite conversar sem aviso completo, mantendo as abas de eventos e locais", async () => {
     apiMocks.getInstitution.mockResolvedValue({ company_name: "Instituição", privacy_ready: false });
     render(<PublicPortal publicSlug="instituicao" />);
@@ -96,14 +107,72 @@ describe("PublicPortal", () => {
       [{ role: "user", content: "Onde fica a biblioteca?" }, { role: "assistant", content: "No bloco B." }],
     );
   });
-  it("oferece o aviso de privacidade no rodapé sem exibir o aviso acima do campo de pergunta", async () => {
+  it("compartilha os atalhos recolhidos no chat e em Eventos, preservando o rascunho e o menu de Locais", async () => {
+    const user = userEvent.setup();
+    render(<PublicPortal publicSlug="universidade" />);
+    await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
+    const input = screen.getByRole("textbox", { name: "Digite sua pergunta" });
+    await user.type(input, "Meu rascunho");
+    const nav = within(screen.getByRole("navigation", { name: "Navegação principal" }));
+    for (const [name, description] of [
+      ["Chat", "Nova conversa? O que vamos descobrir hoje?"],
+      ["Eventos", "Próximos eventos Confira a agenda do campus."],
+      ["Locais", "Mapa do campus Encontre blocos e salas."],
+    ]) {
+      const button = nav.getByRole("button", { name });
+      await user.hover(button);
+      expect(button).not.toHaveAttribute("title");
+      expect(button).toHaveAccessibleDescription(description);
+      expect(button).toHaveAttribute("aria-describedby", within(button).getByRole("tooltip", { hidden: true }).id);
+    }
+    expect(input).toHaveValue("Meu rascunho");
+    expect(nav.getByRole("button", { name: "Chat" })).toHaveAttribute("aria-current", "page");
+    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    expect(nav.queryByRole("tooltip", { hidden: true })).toBeNull();
+    await user.click(nav.getByRole("button", { name: "Eventos" }));
+    expect(nav.getAllByRole("tooltip", { hidden: true })).toHaveLength(3);
+    expect(nav.getByRole("button", { name: "Eventos" })).toHaveAttribute("aria-current", "page");
+    const chat = nav.getByRole("button", { name: "Chat" });
+    await user.hover(chat);
+    expect(chat).toHaveAccessibleDescription("Nova conversa? O que vamos descobrir hoje?");
+    expect(screen.getByRole("region", { name: "Próximos eventos" })).toBeInTheDocument();
+    await user.click(nav.getByRole("button", { name: "Locais" }));
+    expect(nav.queryByRole("tooltip", { hidden: true })).toBeNull();
+    await user.click(nav.getByRole("button", { name: "Chat" }));
+    expect(nav.getAllByRole("tooltip", { hidden: true })).toHaveLength(3);
+    expect(screen.getByRole("textbox", { name: "Digite sua pergunta" })).toHaveValue("Meu rascunho");
+  });
+
+  it("expande a própria navegação, mantém a privacidade e devolve o foco com Escape", async () => {
+    const user = userEvent.setup();
     render(<PublicPortal publicSlug="universidade" />);
     await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
     const input = screen.getByRole("textbox", { name: "Digite sua pergunta" });
     expect(input).toHaveAttribute("maxLength", "2000");
     expect(screen.queryByText(/Você conversa com uma IA/)).not.toBeInTheDocument();
+    const toggle = screen.getByRole("button", { name: "Abrir menu" });
+    const navigation = screen.getByRole("navigation", { name: "Navegação principal" });
+    expect(toggle).toHaveAttribute("aria-controls", navigation.id);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("EchoMind")).not.toBeInTheDocument();
+    expect(within(navigation).getByText("Chat")).toHaveClass("sr-only");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("navigation")).toBe(navigation);
+    expect(screen.getByText("EchoMind")).toBeInTheDocument();
+    for (const label of ["Chat", "Eventos", "Locais"]) {
+      expect(within(navigation).getByText(label)).not.toHaveClass("sr-only");
+    }
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    expect(screen.queryByText(publicEvent.title)).not.toBeInTheDocument();
     const footer = screen.getByRole("contentinfo");
     expect(within(footer).getByRole("link", { name: "Privacidade e contato sobre dados pessoais" })).toHaveAttribute("href", "/p/universidade/privacidade");
+    await user.tab();
+    await user.keyboard("{Escape}");
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(footer).not.toBeInTheDocument();
+    expect(screen.queryByText("EchoMind")).not.toBeInTheDocument();
   });
   it("esconde a aba Locais quando a instituição não publicou campus", async () => {
     apiMocks.publicMap.mockResolvedValue({ campuses: [], buildings: [], spaces: [], landmarks: [] });
@@ -119,12 +188,60 @@ describe("PublicPortal", () => {
     await waitFor(() => expect(apiMocks.publicMap).toHaveBeenCalled());
     expect(screen.getByRole("button", { name: "Locais" })).toHaveAttribute("aria-current", "page");
   });
+
+  it("alterna o tema só no totem e preserva o rascunho e a dica do campo vazio", async () => {
+    const user = userEvent.setup();
+    render(<PublicPortal publicSlug="universidade" />);
+    await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
+    const shell = screen.getByRole("main").parentElement;
+    const rootClass = document.documentElement.className;
+    const input = screen.getByRole("textbox", { name: "Digite sua pergunta" });
+    expect(shell).toHaveAttribute("data-theme", "dark");
+    expect(screen.getByText("Faça uma pergunta")).toHaveAttribute("aria-hidden", "true");
+    await user.type(input, "Matrícula");
+    expect(screen.queryByText("Faça uma pergunta")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ativar tema claro" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    await user.click(screen.getByRole("button", { name: "Ativar tema claro" }));
+    expect(shell).toHaveAttribute("data-theme", "light");
+    expect(document.documentElement.className).toBe(rootClass);
+    expect(input).toHaveValue("Matrícula");
+    await user.click(screen.getByRole("button", { name: "Ativar tema escuro" }));
+    expect(shell).toHaveAttribute("data-theme", "dark");
+    await user.clear(input);
+    await user.tab();
+    expect(screen.getByText("Faça uma pergunta")).toBeInTheDocument();
+    expect(apiMocks.streamPublicChat).not.toHaveBeenCalled();
+  });
+  it("mantém o tema nos eventos e não exibe o link de privacidade nessa aba", async () => {
+    const user = userEvent.setup();
+    render(<PublicPortal publicSlug="universidade" />);
+    await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
+    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    await user.click(screen.getByRole("button", { name: "Ativar tema claro" }));
+    await user.click(screen.getByRole("button", { name: "Eventos" }));
+    const shell = screen.getByRole("main").parentElement;
+    expect(shell).toHaveAttribute("data-theme", "light");
+    expect(screen.queryByText(/Privacidade e contato/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    expect(screen.queryByText(/Privacidade e contato/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ativar tema escuro" }));
+    expect(shell).toHaveAttribute("data-theme", "dark");
+    await user.click(screen.getByRole("button", { name: "Chat" }));
+    expect(screen.getByRole("main").parentElement).toHaveAttribute("data-theme", "dark");
+  });
+
   it("oferece somente o navegador geográfico na aba Locais", async () => {
     render(<PublicPortal publicSlug="universidade" />);
     await userEvent.click(screen.getByRole("button", { name: "Locais" }));
     expect(screen.getByRole("region", { name: "Navegação geográfica do campus" })).toHaveTextContent("universidade");
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button").map(button => button.textContent?.trim())).toEqual(["Chat", "Eventos", "Locais"]);
+    const navigation = screen.getByRole("navigation", { name: "Navegação principal" });
+    expect(within(navigation).getAllByRole("button").map(button => button.textContent?.trim())).toEqual(["Chat", "Eventos", "Locais"]);
+    expect(screen.getByRole("button", { name: "Abrir menu" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(navigation).getByText("Locais")).toHaveClass("sr-only");
+    // A aba Locais segue o tema escuro padrão das demais páginas do portal.
+    expect(navigation.parentElement).toHaveAttribute("data-theme", "dark");
   });
   beforeEach(() => {
     apiMocks.streamPublicChat.mockReset();
@@ -154,6 +271,68 @@ describe("PublicPortal", () => {
     expect(apiMocks.listEvents).toHaveBeenCalledWith("unievangelica-anapolis");
     expect(apiMocks.getInstitution).toHaveBeenCalledWith("unievangelica-anapolis");
     expect(screen.getByRole("button", { name: "Chat" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("alterna três das quatro FAQs a cada dez segundos e pausa com foco ou ponteiro", async () => {
+    vi.useFakeTimers();
+    try {
+      const questions = ["Portal", "Calendário", "Documentos", "Matrícula"];
+      apiMocks.listFaqs.mockResolvedValue(questions.map(question => ({ ...faq, id: question, question })));
+      await act(async () => { render(<PublicPortal publicSlug="universidade" />); });
+      const visible = () => within(screen.getByRole("group", { name: "Perguntas frequentes" }))
+        .getAllByRole("button").map((button) => button.textContent);
+      expect(screen.queryByText("O que temos para hoje?")).not.toBeInTheDocument();
+      const mark = screen.getByRole("img", { name: "EchoMind" });
+      expect(screen.queryByRole("article")).not.toBeInTheDocument();
+      expect(visible()).toEqual(["Calendário", "Portal", "Matrícula"]);
+      act(() => vi.advanceTimersByTime(9999));
+      expect(visible()[1]).toBe("Portal");
+      act(() => vi.advanceTimersByTime(1));
+      expect(visible()).toEqual(["Documentos", "Calendário", "Portal"]);
+      expect(screen.getByRole("img", { name: "EchoMind" })).toBe(mark);
+      const current = screen.getByRole("button", { name: "Calendário" });
+      act(() => current.focus());
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(current).toHaveFocus();
+      expect(visible()[1]).toBe("Calendário");
+      act(() => current.blur());
+      fireEvent.pointerEnter(current);
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(visible()[1]).toBe("Calendário");
+      fireEvent.pointerLeave(current);
+      for (const expected of ["Documentos", "Matrícula", "Portal"]) {
+        act(() => vi.advanceTimersByTime(10_000));
+        expect(visible()[1]).toBe(expected);
+      }
+      expect(apiMocks.streamPublicChat).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("substitui a marca e as sugestões pela conversa ao tocar em uma pergunta", async () => {
+    apiMocks.streamPublicChat.mockImplementation(async (_question, _slug, token, done) => {
+      token("Resposta do portal."); done();
+    });
+    render(<PublicPortal publicSlug="universidade" />);
+    await userEvent.click(await screen.findByRole("button", { name: faq.question }));
+    expect(screen.queryByRole("img", { name: "EchoMind" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Perguntas frequentes" })).not.toBeInTheDocument();
+    const log = screen.getByRole("log");
+    expect(within(log).getByRole("article", { name: "Sua pergunta" })).toHaveTextContent(faq.question);
+    expect(within(log).getByRole("article", { name: "Resposta do assistente" })).toHaveTextContent("Resposta do portal.");
+    expect(apiMocks.streamPublicChat).toHaveBeenCalledOnce();
+  });
+
+  it("permite enviar com Enter mesmo sem perguntas frequentes", async () => {
+    apiMocks.listFaqs.mockResolvedValue([]);
+    render(<PublicPortal publicSlug="universidade" />);
+    await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
+    expect(screen.getByRole("img", { name: "EchoMind" })).toBeInTheDocument();
+    expect(screen.queryByText("O que temos para hoje?")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Perguntas frequentes" })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Digite sua pergunta" }), "Secretaria?{Enter}");
+    expect(apiMocks.streamPublicChat.mock.calls[0].slice(0, 2)).toEqual(["Secretaria?", "universidade"]);
   });
 
   it("envia a pergunta ao chat real e acumula os tokens da resposta", async () => {
@@ -393,23 +572,27 @@ describe("PublicPortal", () => {
     const navigation = screen.getByRole("navigation", { name: "Navegação principal" });
     expect(within(navigation).getAllByRole("button")).toHaveLength(3);
     await user.tab();
+    expect(screen.getByRole("button", { name: "Abrir menu" })).toHaveFocus();
+    await user.tab();
     expect(within(navigation).getByRole("button", { name: "Chat" })).toHaveFocus();
     await user.tab();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("region", { name: "Próximos eventos" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir menu" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(navigation).getByText("Eventos")).toHaveClass("sr-only");
     expect(within(navigation).getByRole("button", { name: "Eventos" })).toHaveAttribute("aria-current", "page");
     await user.tab();
     await user.keyboard(" ");
     const mapSection = screen.getByRole("region", { name: "Locais do campus" });
     const places = within(navigation).getByRole("button", { name: "Locais" });
-    expect(places).toHaveAttribute("aria-expanded", "true");
-    await user.tab();
-    const search = within(navigation).getByRole("searchbox", { name: "Buscar no campus" });
-    expect(search).toHaveFocus();
+    expect(places).toHaveAttribute("aria-current", "page");
+    expect(places).not.toHaveAttribute("aria-expanded");
+    // Como no painel administrativo, a lista de blocos fica ao lado do mapa, fora da navegação.
+    const search = await screen.findByRole("searchbox", { name: "Buscar no campus" });
+    expect(navigation).not.toContainElement(search);
     expect(mapSection).not.toContainElement(search);
     await user.click(places);
-    expect(places).toHaveAttribute("aria-expanded", "false");
-    expect(search).not.toBeVisible();
+    expect(search).toBeVisible();
     expect(mapSection).toBeVisible();
     expect(within(navigation).getAllByRole("button").filter((button) => button.getAttribute("aria-current") === "page")).toHaveLength(1);
   });
@@ -512,7 +695,6 @@ describe("PublicPortal", () => {
     render(<PublicPortal publicSlug="unievangelica-anapolis" />);
     const suggestion = await screen.findByRole("button", { name: faq.question });
     expect(suggestion).toBeDisabled();
-    expect(screen.getByRole("button", { name: `Perguntar: ${faq.question}` })).toBeDisabled();
     expect(screen.getByLabelText("Digite sua pergunta")).toBeDisabled();
     await user.click(suggestion);
     fireEvent.submit(screen.getByRole("button", { name: "Enviar pergunta" }).closest("form")!);
@@ -535,17 +717,18 @@ describe("PublicPortal", () => {
     await user.type(screen.getByLabelText("Digite sua pergunta"), "  Pergunta de teste  ");
     await user.click(screen.getByRole("button", { name: "Enviar pergunta" }));
     expect(screen.getByRole("status")).toHaveTextContent("Buscando a melhor resposta...");
-    expect(screen.getByRole("button", { name: faq.question })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: faq.question })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Digite sua pergunta")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Enviar pergunta" }).closest("form")).toHaveAttribute("aria-busy", "true");
-    await user.click(screen.getByRole("button", { name: `Perguntar: ${faq.question}` }));
+    expect(screen.getByRole("button", { name: "Enviar pergunta" })).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText("Digite sua pergunta").closest("form")!);
     await act(async () => token(""));
     expect(screen.getByRole("status")).toBeInTheDocument();
     await act(async () => token("Primeiro "));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     const response = screen.getAllByRole("article", { name: "Resposta do assistente" }).at(-1);
     await act(async () => { token("segundo."); done(); });
-    expect(screen.getAllByRole("article", { name: "Resposta do assistente" })).toHaveLength(2);
+    expect(screen.getAllByRole("article", { name: "Resposta do assistente" })).toHaveLength(1);
     expect(response).toHaveTextContent("Primeiro segundo.");
     expect(screen.getByLabelText("Digite sua pergunta")).toBeEnabled();
     expect(apiMocks.streamPublicChat).toHaveBeenCalledOnce();
@@ -574,21 +757,27 @@ describe("PublicPortal", () => {
     expect(log.querySelector("script, img, iframe")).toBeNull();
   });
 
-  it("usa os dados já consultados no auxiliar e a FAQ envia pelo contrato comum", async () => {
+  it("usa só quatro FAQs e abre Eventos pelo menu expandido sem repetir consultas", async () => {
     const user = userEvent.setup();
     apiMocks.streamPublicChat.mockImplementation(async (_question, _slug, token, done) => { token("Resposta da instituição."); done(); });
     apiMocks.listFaqs.mockResolvedValue(Array.from({ length: 6 }, (_, index) => ({ ...faq, id: `faq-${index}`, question: `Pergunta institucional ${index}` })));
     render(<PublicPortal publicSlug="unievangelica-anapolis" />);
     await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
-    const auxiliary = screen.getByRole("complementary", { name: "Informações da instituição" });
-    expect(within(auxiliary).getAllByRole("button", { name: /^Perguntar:/ })).toHaveLength(4);
-    expect(within(auxiliary).getByText(publicEvent.title)).toBeInTheDocument();
-    await user.click(within(auxiliary).getByRole("button", { name: "Perguntar: Pergunta institucional 0" }));
+    const group = screen.getByRole("group", { name: "Perguntas frequentes" });
+    expect(within(group).getAllByRole("button", { hidden: true })).toHaveLength(4);
+    expect(within(group).getAllByRole("button")).toHaveLength(3);
+    expect(screen.queryByText("Pergunta institucional 4")).not.toBeInTheDocument();
+    await user.click(within(group).getByRole("button", { name: "Pergunta institucional 0" }));
     expect(apiMocks.streamPublicChat.mock.calls[0].slice(0, 2)).toEqual(["Pergunta institucional 0", "unievangelica-anapolis"]);
-    await user.click(within(auxiliary).getByRole("button", { name: "Ver eventos" }));
+    await user.click(screen.getByRole("button", { name: "Abrir menu" }));
+    await user.click(screen.getByRole("button", { name: "Eventos" }));
     expect(screen.getByRole("region", { name: "Próximos eventos" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir menu" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Eventos")).toHaveClass("sr-only");
+    expect(screen.getByText(publicEvent.title)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Chat" }));
     for (const query of [apiMocks.getInstitution, apiMocks.listFaqs, apiMocks.listEvents]) expect(query).toHaveBeenCalledOnce();
-    expect(screen.queryByText("Pergunta institucional 4")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir menu" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Resposta da instituição.")).toBeInTheDocument();
   });
 });

@@ -38,6 +38,13 @@ describe("Configurações — contrato DS-15 com simplificação autorizada", ()
     expect(screen.queryByText("Comportamento do agente")).not.toBeInTheDocument();
   });
 
+  it("reúne o aviso, o contato da equipe e a licença do mapa em Configurações", async () => {
+    render(<SettingsPage />);
+    expect(await screen.findByRole("link", { name: "Aviso de privacidade" })).toHaveAttribute("href", "/privacidade");
+    expect(screen.getByRole("link", { name: "Falar com a equipe EchoMind" })).toHaveAttribute("href", "/privacidade#contato-equipe");
+    expect(screen.getByRole("link", { name: "Licença do OpenStreetMap" })).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
+  });
+
   it("preserva defaults quando a carga falha, sem validação nova nem slug inventado", async () => {
     mocks.get.mockRejectedValue(new Error("Sem configuração"));
     mocks.save.mockResolvedValue(config);

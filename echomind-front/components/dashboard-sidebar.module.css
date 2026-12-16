@@ -1,0 +1,268 @@
+.panel {
+  --sidebar-item-inset: clamp(24px, 2vw, 48px);
+  --background: #FFFFF0;
+  --foreground: #262628;
+  --card: #FFFFF0;
+  --card-foreground: #262628;
+  --primary: #32786E;
+  --primary-foreground: #FFFFF0;
+  --muted-foreground: #505050;
+  --accent: color-mix(in srgb, #75C4B2 18%, #FFFFF0);
+  --accent-foreground: #262628;
+  --ring: #32786E;
+  --sidebar: #FFFFF0;
+  --sidebar-foreground: #262628;
+  --sidebar-accent: color-mix(in srgb, #75C4B2 18%, #FFFFF0);
+  --sidebar-accent-foreground: #262628;
+  --sidebar-primary: #32786E;
+  --sidebar-primary-foreground: #FFFFF0;
+  --sidebar-border: color-mix(in srgb, #505050 15%, #FFFFF0);
+  --sidebar-ring: #32786E;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0 18px 0 0;
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+}
+
+:global(.dark) .panel {
+  --background: #262628;
+  --foreground: #FFFFF0;
+  --muted-foreground: #C9C9C1;
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: #555558;
+  --sidebar-ring: #75C4B2;
+}
+
+:global(.dark) .panel .brandRow img {
+  filter: grayscale(1) invert(1) contrast(1.6);
+  mix-blend-mode: screen;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    transition: background-color 150ms ease-out, color 150ms ease-out;
+  }
+}
+
+.header {
+  padding: 30px 20px 30px var(--sidebar-item-inset);
+  transition: padding var(--sidebar-motion);
+}
+
+.brandRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.wordmark {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.8px;
+}
+
+.expand {
+  order: -1;
+  width: 44px;
+  height: 44px;
+  margin: -3px;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.toggle {
+  width: 38px;
+  height: 38px;
+  background: transparent;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.toggle:active:not(:focus-visible) {
+  box-shadow: none;
+}
+
+.content {
+  min-height: 0;
+  padding: 0 14px 20px 0;
+  transition: padding-right var(--sidebar-motion);
+}
+
+.navigation {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  transition: gap var(--sidebar-motion);
+}
+
+.activeIndicator {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 54px;
+  border-radius: 0 12px 12px 0;
+  background: var(--primary);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.navigation[data-indicator-ready="true"] .activeIndicator {
+  visibility: visible;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms ease;
+}
+
+.navigation[data-indicator-ready="true"] .menuButton[data-active="true"],
+.navigation[data-indicator-ready="true"] .menuButton[data-active="true"]:hover {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navigation[data-indicator-ready="true"] .activeIndicator { transition: none; }
+}
+
+.groupLabel {
+  height: 30px;
+  margin-top: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 0 14px 10px var(--sidebar-item-inset);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.menu {
+  gap: 6px;
+}
+
+.menuButton {
+  min-height: 54px;
+  gap: 14px;
+  padding: 14px 14px 14px 0;
+  border-radius: 0 12px 12px 0;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.menuButton > svg {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  margin-left: var(--sidebar-item-inset);
+  transition: margin-left var(--sidebar-motion);
+}
+.menuButton:focus-visible { outline: 2px solid var(--sidebar-ring); outline-offset: -3px; box-shadow: none; }
+.menuButton[data-active="true"]:focus-visible { outline-color: var(--primary-foreground); }
+
+.menuButton:hover {
+  color: var(--sidebar-accent-foreground);
+}
+
+.menuButton[data-active="true"],
+.menuButton[data-active="true"]:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+.footer {
+  margin: 0;
+  gap: 12px;
+  padding: 14px 14px max(24px, env(safe-area-inset-bottom)) 0;
+  transition: padding-right var(--sidebar-motion);
+}
+
+.footer::before {
+  content: "";
+  display: block;
+  height: 1px;
+  flex: none;
+  margin-left: var(--sidebar-item-inset);
+  background: var(--sidebar-border);
+  transition: margin-left var(--sidebar-motion);
+}
+
+.panel[data-collapsed="true"] { --sidebar-item-inset: 24px; }
+.panel[data-collapsed="true"] .header {
+  padding: 30px 8px 6px 17px;
+}
+
+.panel[data-collapsed="true"] :is(.wordmark, .groupLabel, .menuLabel) {
+  opacity: 0;
+  visibility: hidden;
+}
+.panel[data-collapsed="true"] .content {
+  padding-right: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.panel[data-collapsed="true"] .navigation { gap: 0; }
+.panel[data-collapsed="true"] .menuButton { min-width: 100%; }
+.panel[data-collapsed="true"] .footer { padding-right: 8px; }
+.panel[data-collapsed="true"] .footer::before { margin-left: 16px; }
+
+@media (width >= 48rem) {
+  .menuLabel { flex: none; white-space: nowrap; }
+  .groupLabel { transition: none; }
+}
+
+@media (width >= 48rem) and (prefers-reduced-motion: no-preference) {
+  .wordmark, .groupLabel, .menuLabel {
+    transition: opacity 180ms ease-out 90ms, visibility 0s 90ms;
+  }
+  .panel[data-collapsed="true"] :is(.wordmark, .groupLabel, .menuLabel) {
+    transition: opacity 100ms ease-in, visibility 0s 100ms;
+  }
+  .toggle { animation: reveal-toggle 180ms ease-out 100ms backwards; }
+}
+
+@keyframes reveal-toggle {
+  from { opacity: 0; }
+}
+
+@media (width < 48rem) {
+  .panel {
+    --sidebar-item-inset: 24px;
+    border-radius: 0;
+  }
+
+  .header {
+    padding-top: max(24px, env(safe-area-inset-top));
+  }
+
+  .toggle { width: 44px; height: 44px; }
+}
+
+/* Telas baixas (notebooks de 768–900px): compacta o menu para caber sem rolagem interna. */
+@media (width >= 48rem) and (height < 56rem) {
+  .header { padding-block: 22px; }
+  .navigation { gap: 14px; }
+  .groupLabel { height: 24px; padding-bottom: 6px; }
+  .menu { gap: 2px; }
+  .menuButton { min-height: 44px; padding-block: 10px; }
+  .footer { padding-top: 10px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+@media (width >= 48rem) and (height < 44rem) {
+  .header { padding-block: 16px; }
+  .navigation { gap: 8px; }
+  .menuButton { min-height: 40px; padding-block: 8px; }
+}

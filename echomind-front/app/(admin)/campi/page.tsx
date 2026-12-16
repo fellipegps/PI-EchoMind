@@ -1,11 +1,11 @@
 import { GeoCampusManager } from "./geo-campus-manager";
 import { PageContainer } from "@/components/page-container";
-import { PageHeader } from "@/components/page-header";
+import knowledge from "../base-de-conhecimento/knowledge-base.module.css";
+import styles from "./campi.module.css";
 
 export default function CampusesPage() {
   return (
-    <PageContainer variant="wide">
-      <PageHeader title="Mapa dos campi" description="Gerencie as fichas dos blocos, os locais internos e os pontos de referência da maquete e do mapa de satélite." eyebrow="Guia visual institucional" />
+    <PageContainer variant="wide" className={`${knowledge.page} ${styles.page} space-y-0 bg-transparent`}>
       <GeoCampusManager />
     </PageContainer>
   );

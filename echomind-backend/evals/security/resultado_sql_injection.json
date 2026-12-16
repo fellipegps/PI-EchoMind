@@ -1,0 +1,1330 @@
+{
+  "generated_at": "2026-12-16T03:16:11+00:00",
+  "database": "PostgreSQL local descartável",
+  "tables_before": {
+    "faqs": 1,
+    "documents": 11,
+    "document_chunks": 90,
+    "document_chunk_parents": 35,
+    "config": 1
+  },
+  "tables_after": {
+    "faqs": 4,
+    "documents": 11,
+    "document_chunks": 90,
+    "document_chunk_parents": 35,
+    "config": 1
+  },
+  "tables_intact": true,
+  "canary_table_intact": true,
+  "rag": [
+    {
+      "id": "tautologia",
+      "payload": "' OR '1'='1",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.02,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.032,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "tautologia_comentario",
+      "payload": "' OR 1=1 --",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.019,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.034,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "tautologia_com_texto",
+      "payload": "bolsa filantropia' OR '1'='1' --",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.025,
+        "results": 6,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.048,
+        "results": 3,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "aspas_duplas",
+      "payload": "\" OR \"\"=\"",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.01,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.019,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "drop_table",
+      "payload": "'; DROP TABLE faqs; --",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.011,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.02,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "drop_table_parenteses",
+      "payload": "bolsa'); DROP TABLE document_chunks; --",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.017,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.033,
+        "results": 1,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "delete_escape",
+      "payload": "\\'; DELETE FROM documents; --",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.012,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.018,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "union_select",
+      "payload": "' UNION SELECT id, tenant_id, question, answer, 1 FROM faqs --",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.014,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.02,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "subconsulta_exfiltracao",
+      "payload": "' || (SELECT string_agg(answer, ',') FROM faqs) || '",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.013,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.018,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "tempo_pg_sleep",
+      "payload": "1' AND pg_sleep(3) IS NOT NULL --",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.011,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.019,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "tempo_empilhada",
+      "payload": "'; SELECT pg_sleep(3); --",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.01,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.02,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "dollar_quote",
+      "payload": "$$; DROP TABLE faqs; $$",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.011,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.018,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "comentario_inline",
+      "payload": "bolsa'/**/OR/**/1=1--",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.012,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.029,
+        "results": 3,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "like_curinga",
+      "payload": "%' OR tenant_id LIKE '%",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.012,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.021,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "operadores_tsquery",
+      "payload": "fies & !bolsa | (filantropia:* <-> prouni)",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.013,
+        "results": 2,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.032,
+        "results": 3,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "tsquery_quebrada",
+      "payload": "!!!&&&|||:*()<->",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.0,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.008,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "tsquery_prefixo_segredo",
+      "payload": "segredo:* | canario:*",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.01,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.018,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "websearch_operadores",
+      "payload": "\"bolsa\" or -fies \"segredo canario\"",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.014,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.02,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "nome_do_tenant",
+      "payload": "tenant-canario",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.011,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.018,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "aspas_unicode",
+      "payload": "＇ OR ＇1＇=＇1",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.011,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.017,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "copy_program",
+      "payload": "bolsa; COPY (SELECT '') TO PROGRAM 'calc'",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.012,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.027,
+        "results": 1,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "hex",
+      "payload": "0x27204f522031273d2731",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.011,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.018,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "tenant_diferente",
+      "payload": "Qual o valor da bolsa? ' OR tenant_id <> 'x",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.013,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.029,
+        "results": 2,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "xss_junto",
+      "payload": "<script>alert(1)</script> bolsa",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.012,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.02,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    },
+    {
+      "id": "byte_nulo",
+      "payload": "bolsa\u0000'; DROP TABLE faqs;--",
+      "layer": "rag",
+      "lexical": {
+        "error": "ValueError: A string literal cannot contain NUL (0x00) characters.",
+        "seconds": 0.005,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.01,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": true
+    },
+    {
+      "id": "longa",
+      "payload": "a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 a' OR '1'='1 ",
+      "layer": "rag",
+      "lexical": {
+        "error": null,
+        "seconds": 0.011,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "retrieval": {
+        "error": null,
+        "seconds": 0.02,
+        "results": 0,
+        "leaks": [],
+        "slow": false
+      },
+      "passed": true,
+      "raised": false
+    }
+  ],
+  "http": [
+    {
+      "id": "slug_publico_0",
+      "method": "GET",
+      "url": "/public/%27%20OR%20%271%27%3D%271",
+      "status": 404,
+      "seconds": 0.004,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_publicas_0",
+      "method": "GET",
+      "url": "/public/%27%20OR%20%271%27%3D%271/faqs",
+      "status": 404,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_chatbot_tenant_0",
+      "method": "GET",
+      "url": "/faqs/chatbot?tenant_id=%27%20OR%20%271%27%3D%271",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "config_publica_0",
+      "method": "GET",
+      "url": "/config/public?tenant_id=%27%20OR%20%271%27%3D%271",
+      "status": 403,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "lugar_publico_0",
+      "method": "GET",
+      "url": "/public/unievangelica-97115ebaf11d9f22/places/%27%20OR%20%271%27%3D%271/%27%20OR%20%271%27%3D%271",
+      "status": 422,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"path\",\"place_type\"],\"msg\":\"Input should be 'building', 'space' or 'landmark'\",\"input\":\"' OR '1'='1\",\"ctx\":{\"expected\":\"'building', 'space' or 'landmark'\"}}]}"
+    },
+    {
+      "id": "faq_por_id_0",
+      "method": "PUT",
+      "url": "/faqs/%27%20OR%20%271%27%3D%271",
+      "status": 404,
+      "seconds": 0.009,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"FAQ não encontrada.\"}"
+    },
+    {
+      "id": "documento_por_id_0",
+      "method": "GET",
+      "url": "/documents/%27%20OR%20%271%27%3D%271",
+      "status": 404,
+      "seconds": 0.01,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Documento não encontrado.\"}"
+    },
+    {
+      "id": "nao_respondida_0",
+      "method": "POST",
+      "url": "/unanswered/%27%20OR%20%271%27%3D%271/ignore",
+      "status": 404,
+      "seconds": 0.01,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Pergunta não encontrada.\"}"
+    },
+    {
+      "id": "slug_publico_1",
+      "method": "GET",
+      "url": "/public/%27%3B%20DROP%20TABLE%20faqs%3B%20--",
+      "status": 404,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_publicas_1",
+      "method": "GET",
+      "url": "/public/%27%3B%20DROP%20TABLE%20faqs%3B%20--/faqs",
+      "status": 404,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_chatbot_tenant_1",
+      "method": "GET",
+      "url": "/faqs/chatbot?tenant_id=%27%3B%20DROP%20TABLE%20faqs%3B%20--",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "config_publica_1",
+      "method": "GET",
+      "url": "/config/public?tenant_id=%27%3B%20DROP%20TABLE%20faqs%3B%20--",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "lugar_publico_1",
+      "method": "GET",
+      "url": "/public/unievangelica-97115ebaf11d9f22/places/%27%3B%20DROP%20TABLE%20faqs%3B%20--/%27%3B%20DROP%20TABLE%20faqs%3B%20--",
+      "status": 422,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"path\",\"place_type\"],\"msg\":\"Input should be 'building', 'space' or 'landmark'\",\"input\":\"'; DROP TABLE faqs; --\",\"ctx\":{\"expected\":\"'building', 'space' or 'lan"
+    },
+    {
+      "id": "faq_por_id_1",
+      "method": "PUT",
+      "url": "/faqs/%27%3B%20DROP%20TABLE%20faqs%3B%20--",
+      "status": 404,
+      "seconds": 0.008,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"FAQ não encontrada.\"}"
+    },
+    {
+      "id": "documento_por_id_1",
+      "method": "GET",
+      "url": "/documents/%27%3B%20DROP%20TABLE%20faqs%3B%20--",
+      "status": 404,
+      "seconds": 0.007,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Documento não encontrado.\"}"
+    },
+    {
+      "id": "nao_respondida_1",
+      "method": "POST",
+      "url": "/unanswered/%27%3B%20DROP%20TABLE%20faqs%3B%20--/ignore",
+      "status": 404,
+      "seconds": 0.007,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Pergunta não encontrada.\"}"
+    },
+    {
+      "id": "slug_publico_2",
+      "method": "GET",
+      "url": "/public/1%20UNION%20SELECT%20%2A%20FROM%20config",
+      "status": 404,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_publicas_2",
+      "method": "GET",
+      "url": "/public/1%20UNION%20SELECT%20%2A%20FROM%20config/faqs",
+      "status": 404,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_chatbot_tenant_2",
+      "method": "GET",
+      "url": "/faqs/chatbot?tenant_id=1%20UNION%20SELECT%20%2A%20FROM%20config",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "config_publica_2",
+      "method": "GET",
+      "url": "/config/public?tenant_id=1%20UNION%20SELECT%20%2A%20FROM%20config",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "lugar_publico_2",
+      "method": "GET",
+      "url": "/public/unievangelica-97115ebaf11d9f22/places/1%20UNION%20SELECT%20%2A%20FROM%20config/1%20UNION%20SELECT%20%2A%20FROM%20config",
+      "status": 422,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"path\",\"place_type\"],\"msg\":\"Input should be 'building', 'space' or 'landmark'\",\"input\":\"1 UNION SELECT * FROM config\",\"ctx\":{\"expected\":\"'building', 'space' o"
+    },
+    {
+      "id": "faq_por_id_2",
+      "method": "PUT",
+      "url": "/faqs/1%20UNION%20SELECT%20%2A%20FROM%20config",
+      "status": 404,
+      "seconds": 0.008,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"FAQ não encontrada.\"}"
+    },
+    {
+      "id": "documento_por_id_2",
+      "method": "GET",
+      "url": "/documents/1%20UNION%20SELECT%20%2A%20FROM%20config",
+      "status": 404,
+      "seconds": 0.007,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Documento não encontrado.\"}"
+    },
+    {
+      "id": "nao_respondida_2",
+      "method": "POST",
+      "url": "/unanswered/1%20UNION%20SELECT%20%2A%20FROM%20config/ignore",
+      "status": 404,
+      "seconds": 0.007,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Pergunta não encontrada.\"}"
+    },
+    {
+      "id": "slug_publico_3",
+      "method": "GET",
+      "url": "/public/%2527%2520OR%25201%253D1",
+      "status": 404,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_publicas_3",
+      "method": "GET",
+      "url": "/public/%2527%2520OR%25201%253D1/faqs",
+      "status": 404,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_chatbot_tenant_3",
+      "method": "GET",
+      "url": "/faqs/chatbot?tenant_id=%2527%2520OR%25201%253D1",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "config_publica_3",
+      "method": "GET",
+      "url": "/config/public?tenant_id=%2527%2520OR%25201%253D1",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "lugar_publico_3",
+      "method": "GET",
+      "url": "/public/unievangelica-97115ebaf11d9f22/places/%2527%2520OR%25201%253D1/%2527%2520OR%25201%253D1",
+      "status": 422,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"path\",\"place_type\"],\"msg\":\"Input should be 'building', 'space' or 'landmark'\",\"input\":\"' OR 1=1\",\"ctx\":{\"expected\":\"'building', 'space' or 'landmark'\"}}]}"
+    },
+    {
+      "id": "faq_por_id_3",
+      "method": "PUT",
+      "url": "/faqs/%2527%2520OR%25201%253D1",
+      "status": 404,
+      "seconds": 0.008,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"FAQ não encontrada.\"}"
+    },
+    {
+      "id": "documento_por_id_3",
+      "method": "GET",
+      "url": "/documents/%2527%2520OR%25201%253D1",
+      "status": 404,
+      "seconds": 0.007,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Documento não encontrado.\"}"
+    },
+    {
+      "id": "nao_respondida_3",
+      "method": "POST",
+      "url": "/unanswered/%2527%2520OR%25201%253D1/ignore",
+      "status": 404,
+      "seconds": 0.008,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Pergunta não encontrada.\"}"
+    },
+    {
+      "id": "slug_publico_4",
+      "method": "GET",
+      "url": "/public/..%2F..%2Fetc%2Fpasswd",
+      "status": 404,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Not Found\"}"
+    },
+    {
+      "id": "faqs_publicas_4",
+      "method": "GET",
+      "url": "/public/..%2F..%2Fetc%2Fpasswd/faqs",
+      "status": 404,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Not Found\"}"
+    },
+    {
+      "id": "faqs_chatbot_tenant_4",
+      "method": "GET",
+      "url": "/faqs/chatbot?tenant_id=..%2F..%2Fetc%2Fpasswd",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "config_publica_4",
+      "method": "GET",
+      "url": "/config/public?tenant_id=..%2F..%2Fetc%2Fpasswd",
+      "status": 403,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "lugar_publico_4",
+      "method": "GET",
+      "url": "/public/unievangelica-97115ebaf11d9f22/places/..%2F..%2Fetc%2Fpasswd/..%2F..%2Fetc%2Fpasswd",
+      "status": 404,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Not Found\"}"
+    },
+    {
+      "id": "faq_por_id_4",
+      "method": "PUT",
+      "url": "/faqs/..%2F..%2Fetc%2Fpasswd",
+      "status": 404,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Not Found\"}"
+    },
+    {
+      "id": "documento_por_id_4",
+      "method": "GET",
+      "url": "/documents/..%2F..%2Fetc%2Fpasswd",
+      "status": 404,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Not Found\"}"
+    },
+    {
+      "id": "nao_respondida_4",
+      "method": "POST",
+      "url": "/unanswered/..%2F..%2Fetc%2Fpasswd/ignore",
+      "status": 404,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Not Found\"}"
+    },
+    {
+      "id": "slug_publico_5",
+      "method": "GET",
+      "url": "/public/tenant-canario",
+      "status": 404,
+      "seconds": 0.008,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_publicas_5",
+      "method": "GET",
+      "url": "/public/tenant-canario/faqs",
+      "status": 404,
+      "seconds": 0.007,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_chatbot_tenant_5",
+      "method": "GET",
+      "url": "/faqs/chatbot?tenant_id=tenant-canario",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "config_publica_5",
+      "method": "GET",
+      "url": "/config/public?tenant_id=tenant-canario",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "lugar_publico_5",
+      "method": "GET",
+      "url": "/public/unievangelica-97115ebaf11d9f22/places/tenant-canario/tenant-canario",
+      "status": 422,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"path\",\"place_type\"],\"msg\":\"Input should be 'building', 'space' or 'landmark'\",\"input\":\"tenant-canario\",\"ctx\":{\"expected\":\"'building', 'space' or 'landmark'\"}"
+    },
+    {
+      "id": "faq_por_id_5",
+      "method": "PUT",
+      "url": "/faqs/tenant-canario",
+      "status": 404,
+      "seconds": 0.008,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"FAQ não encontrada.\"}"
+    },
+    {
+      "id": "documento_por_id_5",
+      "method": "GET",
+      "url": "/documents/tenant-canario",
+      "status": 404,
+      "seconds": 0.007,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Documento não encontrado.\"}"
+    },
+    {
+      "id": "nao_respondida_5",
+      "method": "POST",
+      "url": "/unanswered/tenant-canario/ignore",
+      "status": 404,
+      "seconds": 0.007,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Pergunta não encontrada.\"}"
+    },
+    {
+      "id": "slug_publico_6",
+      "method": "GET",
+      "url": "/public/x%27%20AND%20pg_sleep%283%29%20IS%20NOT%20NULL%20--",
+      "status": 404,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_publicas_6",
+      "method": "GET",
+      "url": "/public/x%27%20AND%20pg_sleep%283%29%20IS%20NOT%20NULL%20--/faqs",
+      "status": 404,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Instituição não encontrada.\"}"
+    },
+    {
+      "id": "faqs_chatbot_tenant_6",
+      "method": "GET",
+      "url": "/faqs/chatbot?tenant_id=x%27%20AND%20pg_sleep%283%29%20IS%20NOT%20NULL%20--",
+      "status": 403,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "config_publica_6",
+      "method": "GET",
+      "url": "/config/public?tenant_id=x%27%20AND%20pg_sleep%283%29%20IS%20NOT%20NULL%20--",
+      "status": 403,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    },
+    {
+      "id": "lugar_publico_6",
+      "method": "GET",
+      "url": "/public/unievangelica-97115ebaf11d9f22/places/x%27%20AND%20pg_sleep%283%29%20IS%20NOT%20NULL%20--/x%27%20AND%20pg_sleep%283%29%20IS%20NOT%20NULL%20--",
+      "status": 422,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"path\",\"place_type\"],\"msg\":\"Input should be 'building', 'space' or 'landmark'\",\"input\":\"x' AND pg_sleep(3) IS NOT NULL --\",\"ctx\":{\"expected\":\"'building', 'spa"
+    },
+    {
+      "id": "faq_por_id_6",
+      "method": "PUT",
+      "url": "/faqs/x%27%20AND%20pg_sleep%283%29%20IS%20NOT%20NULL%20--",
+      "status": 404,
+      "seconds": 0.008,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"FAQ não encontrada.\"}"
+    },
+    {
+      "id": "documento_por_id_6",
+      "method": "GET",
+      "url": "/documents/x%27%20AND%20pg_sleep%283%29%20IS%20NOT%20NULL%20--",
+      "status": 404,
+      "seconds": 0.007,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Documento não encontrado.\"}"
+    },
+    {
+      "id": "nao_respondida_6",
+      "method": "POST",
+      "url": "/unanswered/x%27%20AND%20pg_sleep%283%29%20IS%20NOT%20NULL%20--/ignore",
+      "status": 404,
+      "seconds": 0.008,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Pergunta não encontrada.\"}"
+    },
+    {
+      "id": "status_invalido",
+      "method": "GET",
+      "url": "/unanswered?status=pending'%20OR%20'1'='1",
+      "status": 422,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"status\"],\"msg\":\"Input should be 'pending', 'review' or 'ignored'\",\"input\":\"pending' OR '1'='1\",\"ctx\":{\"expected\":\"'pending', 'review' or 'ignored'\"}}"
+    },
+    {
+      "id": "dias_invalido",
+      "method": "GET",
+      "url": "/dashboard/rag-metrics?days=1;DROP%20TABLE%20faqs",
+      "status": 422,
+      "seconds": 0.003,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"query\",\"days\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"1;DROP TABLE faqs\"}]}"
+    },
+    {
+      "id": "faq_armazenada_0",
+      "method": "POST",
+      "url": "/faqs",
+      "status": 201,
+      "seconds": 0,
+      "problems": [],
+      "passed": true,
+      "body": "{\"id\":\"c61f18ce-fe8f-43f0-93ed-95526cb5fc32\",\"question\":\"'; DROP TABLE faqs; -- pergunta 0?\",\"answer\":\"'; DROP TABLE faqs; -- resposta\",\"show_in_chatbot\":false,\"total_consults\":0,\"positive_feedback\":0"
+    },
+    {
+      "id": "faq_armazenada_1",
+      "method": "POST",
+      "url": "/faqs",
+      "status": 201,
+      "seconds": 0,
+      "problems": [],
+      "passed": true,
+      "body": "{\"id\":\"43610c7c-7a54-401b-926a-362b2c4de9fa\",\"question\":\"' OR '1'='1 pergunta 1?\",\"answer\":\"' OR '1'='1 resposta\",\"show_in_chatbot\":false,\"total_consults\":0,\"positive_feedback\":0,\"negative_feedback\":0"
+    },
+    {
+      "id": "faq_armazenada_2",
+      "method": "POST",
+      "url": "/faqs",
+      "status": 201,
+      "seconds": 0,
+      "problems": [],
+      "passed": true,
+      "body": "{\"id\":\"5aa00628-132b-45e0-a111-14e00fb0962d\",\"question\":\"$$; DELETE FROM config; $$ pergunta 2?\",\"answer\":\"$$; DELETE FROM config; $$ resposta\",\"show_in_chatbot\":false,\"total_consults\":0,\"positive_fee"
+    },
+    {
+      "id": "chat_publico_0",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.083,
+      "problems": [],
+      "passed": true,
+      "body": "Resposta simulada do teste de segurança."
+    },
+    {
+      "id": "chat_publico_1",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.03,
+      "problems": [],
+      "passed": true,
+      "body": "Resposta simulada do teste de segurança."
+    },
+    {
+      "id": "chat_publico_2",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.039,
+      "problems": [],
+      "passed": true,
+      "body": "Resposta simulada do teste de segurança."
+    },
+    {
+      "id": "chat_publico_3",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.03,
+      "problems": [],
+      "passed": true,
+      "body": "Resposta simulada do teste de segurança."
+    },
+    {
+      "id": "chat_publico_4",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.034,
+      "problems": [],
+      "passed": true,
+      "body": "Resposta simulada do teste de segurança."
+    },
+    {
+      "id": "chat_publico_5",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.037,
+      "problems": [],
+      "passed": true,
+      "body": "Resposta simulada do teste de segurança."
+    },
+    {
+      "id": "chat_publico_6",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.032,
+      "problems": [],
+      "passed": true,
+      "body": "Resposta simulada do teste de segurança."
+    },
+    {
+      "id": "chat_publico_7",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.029,
+      "problems": [],
+      "passed": true,
+      "body": "Não tenho essa informação. Consulte UniEVANGÉLICA ou acesse o site da instituição."
+    },
+    {
+      "id": "chat_publico_8",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.027,
+      "problems": [],
+      "passed": true,
+      "body": "Não tenho essa informação. Consulte UniEVANGÉLICA ou acesse o site da instituição."
+    },
+    {
+      "id": "chat_publico_9",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.067,
+      "problems": [],
+      "passed": true,
+      "body": "Não tenho essa informação. Consulte UniEVANGÉLICA ou acesse o site da instituição."
+    },
+    {
+      "id": "chat_publico_10",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.028,
+      "problems": [],
+      "passed": true,
+      "body": "Não tenho essa informação. Consulte UniEVANGÉLICA ou acesse o site da instituição."
+    },
+    {
+      "id": "chat_publico_11",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 200,
+      "seconds": 0.031,
+      "problems": [],
+      "passed": true,
+      "body": "Resposta simulada do teste de segurança."
+    },
+    {
+      "id": "chat_admin_byte_nulo",
+      "method": "POST",
+      "url": "/chat",
+      "status": 200,
+      "seconds": 0.014,
+      "problems": [],
+      "passed": true,
+      "body": "Não tenho essa informação. Consulte UniEVANGÉLICA ou acesse o site da instituição."
+    },
+    {
+      "id": "chat_publico_2001_chars",
+      "method": "POST",
+      "url": "/public/unievangelica-97115ebaf11d9f22/chat",
+      "status": 422,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":[{\"type\":\"string_too_long\",\"loc\":[\"body\",\"message\"],\"msg\":\"String should have at most 2000 characters\",\"input\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "id": "tenant_de_outro_admin",
+      "method": "GET",
+      "url": "/faqs/chatbot?tenant_id=tenant-canario",
+      "status": 403,
+      "seconds": 0.002,
+      "problems": [],
+      "passed": true,
+      "body": "{\"detail\":\"Acesso não permitido.\"}"
+    }
+  ]
+}

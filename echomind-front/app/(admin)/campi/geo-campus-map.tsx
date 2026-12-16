@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type * as Leaflet from "leaflet";
 import { mountCampusTiles } from "@/lib/campus-map-tiles";
-import type { Landmark } from "@/lib/geocampus-api";
+import type { Building, Landmark } from "@/lib/geocampus-api";
 import styles from "./geo-campus-map.module.css";
 
 export interface GeoPoint {
@@ -14,10 +14,12 @@ export interface GeoPoint {
 interface Props {
   center: GeoPoint;
   zoom: number;
+  buildings?: Building[];
   landmarks: Landmark[];
   draftPoint: GeoPoint | null;
-  focusPoint: GeoPoint | null;
+  focusPoint: (GeoPoint & { name?: string }) | null;
   onPickPoint?: (point: GeoPoint) => void;
+  onLocate?: (place: Building | Landmark) => void;
 }
 
 function label(text: string): HTMLElement {
@@ -29,10 +31,12 @@ function label(text: string): HTMLElement {
 export function GeoCampusMap({
   center,
   zoom,
+  buildings,
   landmarks,
   draftPoint,
   focusPoint,
   onPickPoint,
+  onLocate,
 }: Props) {
   const elementRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Leaflet.Map | null>(null);
@@ -99,15 +103,24 @@ export function GeoCampusMap({
     if (!L || !map || !overlay) return;
     overlay.clearLayers();
 
-    landmarks.forEach((landmark) => {
-      L.circleMarker([landmark.lat, landmark.lng], {
-        radius: 7,
+    for (const place of [...(buildings ?? []), ...landmarks]) {
+      const isBlock = "entrance_lat" in place;
+      const pin = L.circleMarker(isBlock ? [place.entrance_lat, place.entrance_lng] : [place.lat, place.lng], {
+        radius: isBlock ? 9 : 7,
         color: "var(--card)",
         weight: 2,
-        fillColor: landmark.active ? "var(--primary)" : "var(--muted-foreground)",
+        fillColor: place.active ? "var(--primary)" : "var(--muted-foreground)",
         fillOpacity: 1,
-      }).addTo(overlay).bindTooltip(label(`${landmark.name}${landmark.active ? "" : " (Inativo)"}`));
-    });
+      }).addTo(overlay).bindTooltip(label(`${place.name}${place.active ? "" : " (Inativo)"}`));
+      if (onLocate) pin.on("click", () => onLocate(place));
+    }
+
+    if (focusPoint?.name) {
+      L.circleMarker([focusPoint.lat, focusPoint.lng], {
+        interactive: false,
+        radius: 10, weight: 3, color: "var(--card)", fillColor: "var(--primary)", fillOpacity: 1,
+      }).addTo(overlay).bindTooltip(label(focusPoint.name), { permanent: true, direction: "top", offset: [0, -10] });
+    }
 
     if (draftPoint) {
       const marker = L.marker([draftPoint.lat, draftPoint.lng], {
@@ -127,7 +140,7 @@ export function GeoCampusMap({
         onPickRef.current?.({ lat: point.lat, lng: point.lng });
       });
     }
-  }, [landmarks, draftPoint, ready]);
+  }, [buildings, landmarks, draftPoint, focusPoint, ready, onLocate]);
 
   useEffect(() => {
     if (!mapRef.current) return;

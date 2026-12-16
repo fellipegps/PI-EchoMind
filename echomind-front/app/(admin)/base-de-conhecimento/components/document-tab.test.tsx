@@ -307,6 +307,72 @@ describe("DocumentTab", () => {
     expect(documentApiMock.list).toHaveBeenCalledTimes(3);
   });
 
+  it("pausa polling na aba inativa e retoma sem recarregar limites ou perder o rascunho", async () => {
+    vi.useFakeTimers();
+    const processing = makeDocument("processing", "document-retained");
+    const ready = makeDocument("ready", "document-retained", { chunk_count: 5 });
+    documentApiMock.list.mockResolvedValueOnce(listing([processing]))
+      .mockResolvedValueOnce(listing([ready]));
+    const view = render(<DocumentTab active />);
+    await act(async () => Promise.resolve());
+
+    const selectedFile = new File(["texto"], "rascunho.txt", { type: "text/plain" });
+    fireEvent.change(screen.getByLabelText("Selecionar documento"), { target: { files: [selectedFile] } });
+    fireEvent.change(screen.getByLabelText("Tipo do documento"), { target: { value: "Norma acadêmica" } });
+    fireEvent.change(screen.getByLabelText("Departamento"), { target: { value: "Secretaria" } });
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+
+    view.rerender(<DocumentTab active={false} />);
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => vi.advanceTimersByTimeAsync(6_000));
+    expect(documentApiMock.list).toHaveBeenCalledOnce();
+    expect(documentApiMock.uploadLimits).toHaveBeenCalledOnce();
+    expect(screen.getByText(processing.filename)).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "Metadados do documento" })).toHaveTextContent("rascunho.txt");
+    expect(screen.getByLabelText("Tipo do documento")).toHaveValue("Norma acadêmica");
+    expect(screen.getByLabelText("Departamento")).toHaveValue("Secretaria");
+
+    view.rerender(<DocumentTab active />);
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(documentApiMock.list).toHaveBeenCalledTimes(2);
+    expect(documentApiMock.uploadLimits).toHaveBeenCalledOnce();
+    expect(screen.getByText("Pronto")).toBeInTheDocument();
+    expect(screen.getByLabelText("Tipo do documento")).toHaveValue("Norma acadêmica");
+    expect(screen.getByLabelText("Departamento")).toHaveValue("Secretaria");
+    expect(screen.getByRole("form", { name: "Metadados do documento" })).toHaveTextContent("rascunho.txt");
+    expect(documentApiMock.upload).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    view.unmount();
+  });
+
+  it("não rearma polling quando uma resposta em voo chega com a aba inativa", async () => {
+    vi.useFakeTimers();
+    const processing = makeDocument("processing", "document-background");
+    const ready = makeDocument("ready", "document-background");
+    const pendingPoll = deferred<Listing>();
+    documentApiMock.list.mockResolvedValueOnce(listing([processing]))
+      .mockReturnValueOnce(pendingPoll.promise)
+      .mockResolvedValueOnce(listing([ready]));
+    const view = render(<DocumentTab active />);
+    await act(async () => Promise.resolve());
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(documentApiMock.list).toHaveBeenCalledTimes(2);
+
+    view.rerender(<DocumentTab active={false} />);
+    await act(async () => pendingPoll.resolve(listing([processing])));
+    expect(vi.getTimerCount()).toBe(0);
+    await act(async () => vi.advanceTimersByTimeAsync(6_000));
+    expect(documentApiMock.list).toHaveBeenCalledTimes(2);
+
+    view.rerender(<DocumentTab active />);
+    await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    expect(documentApiMock.list).toHaveBeenCalledTimes(3);
+    expect(documentApiMock.uploadLimits).toHaveBeenCalledOnce();
+    expect(screen.getByText("Pronto")).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+    view.unmount();
+  });
+
   it("limpa o timer de polling ao desmontar", async () => {
     vi.useFakeTimers();
     const pending = makeDocument("pending", "document-unmount");

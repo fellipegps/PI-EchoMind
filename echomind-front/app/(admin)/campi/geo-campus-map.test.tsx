@@ -5,7 +5,7 @@ const fake = vi.hoisted(() => {
   const handlers = new Map<string, (event?: unknown) => void>();
   const markerHandlers = new Map<string, () => void>();
   const map = { on: vi.fn((name, callback) => { handlers.set(name, callback); }), remove: vi.fn(), invalidateSize: vi.fn(), setView: vi.fn(), getZoom: vi.fn(() => 18) };
-  const layer = { addTo: vi.fn().mockReturnThis(), bindTooltip: vi.fn().mockReturnThis(), clearLayers: vi.fn() };
+  const layer = { addTo: vi.fn().mockReturnThis(), bindTooltip: vi.fn().mockReturnThis(), clearLayers: vi.fn(), on: vi.fn() };
   const marker = { ...layer, on: vi.fn((name, callback) => { markerHandlers.set(name, callback); }), getLatLng: vi.fn(() => ({ lat: -16.123456789, lng: -48.987654321 })) };
   return { handlers, markerHandlers, map, layer, marker, create: vi.fn(() => map), polyline: vi.fn(() => layer), circleMarker: vi.fn(() => layer), createMarker: vi.fn(() => marker) };
 });
@@ -51,14 +51,41 @@ describe("GeoCampusMap lifecycle and geography", () => {
     queued.forEach(callback => callback(0));
     expect(fake.map.invalidateSize).toHaveBeenCalledTimes(before);
   });
-  it("mostra referências com texto seguro sem marcadores de blocos na edição", async () => {
+  it("identifica a seleção do diretório no mapa sem maquete e retira o destaque ao editar", async () => {
+    const focusPoint = { lat: -16.25, lng: -48.95, name: "Bloco <A>" };
+    const { rerender } = render(<GeoCampusMap {...props} focusPoint={focusPoint} />);
+    await waitFor(() => expect(fake.map.setView).toHaveBeenCalledWith([-16.25, -48.95], 18));
+    expect(fake.layer.bindTooltip).toHaveBeenCalledWith(
+      expect.objectContaining({ textContent: "Bloco <A>", childElementCount: 0 }),
+      expect.objectContaining({ permanent: true }),
+    );
+    fake.layer.bindTooltip.mockClear();
+    fake.layer.clearLayers.mockClear();
+    rerender(<GeoCampusMap {...props} onPickPoint={vi.fn()} />);
+    expect(fake.layer.clearLayers).toHaveBeenCalled();
+    expect(fake.layer.bindTooltip).not.toHaveBeenCalled();
+  });
+  it("usa a entrada do bloco para abrir o resumo no mapa sem maquete", async () => {
+    const block = { id: "b", campus_id: "c", name: "Bloco B", category: "ensino", description: null,
+      public_code: "b", entrance_lat: -16.2, entrance_lng: -48.9, active: true, photos: [] };
+    const select = vi.fn();
+    render(<GeoCampusMap {...props} buildings={[block]} onLocate={select} />);
+    await waitFor(() => expect(fake.circleMarker).toHaveBeenCalledWith([-16.2, -48.9], expect.any(Object)));
+    fake.layer.on.mock.calls[0][1]();
+    expect(select).toHaveBeenCalledWith(block);
+  });
+  it("mostra referências com texto seguro e seleciona o ponto pelo marcador", async () => {
     const landmark = { id: "ref", campus_id: "c", public_code: "ref", lat: 1, lng: 2, name: "<script>praça</script>", description: null, active: true, photos: [] };
-    render(<GeoCampusMap {...props} landmarks={[landmark]} />);
+    const select = vi.fn();
+    render(<GeoCampusMap {...props} landmarks={[landmark]} onLocate={select} />);
     await waitFor(() => expect(fake.circleMarker).toHaveBeenCalled());
     expect(fake.circleMarker).toHaveBeenCalledWith([1, 2], expect.objectContaining({ fillColor: "var(--primary)" }));
     expect(fake.polyline).not.toHaveBeenCalled();
     const labels = fake.layer.bindTooltip.mock.calls.map(([element]) => element as HTMLElement);
     expect(labels.some(element => element.textContent === "<script>praça</script>" && element.children.length === 0)).toBe(true);
     expect(labels).toHaveLength(1);
+    expect(fake.layer.on).toHaveBeenCalledWith("click", expect.any(Function));
+    fake.layer.on.mock.calls[0][1]();
+    expect(select).toHaveBeenCalledWith(landmark);
   });
 });

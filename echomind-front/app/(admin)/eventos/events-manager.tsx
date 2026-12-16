@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { CalendarIcon, CalendarDays, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarIcon, CalendarDays, GraduationCap, Loader2, MapPin, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import type { CompanyEvent } from "@/lib/api";
@@ -24,6 +24,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -38,6 +39,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { EVENT_TYPES } from "./constants";
 import type { EventFormState } from "./types";
 import { useEvents } from "./use-events";
+import knowledge from "../base-de-conhecimento/knowledge-base.module.css";
+import styles from "./events.module.css";
 
 const EMPTY_FORM: EventFormState = {
   title: "",
@@ -163,65 +166,96 @@ export function EventsManager() {
     : "Selecione o período";
 
   return (
-    <section aria-label="Gestão de eventos" className="min-w-0 space-y-6">
-      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0 flex-1 space-y-2 sm:max-w-xl">
+    <section aria-label="Gestão de eventos" className={`${knowledge.section} ${styles.manager}`}>
+      <div className={knowledge.sectionHeader}>
+        <div className={knowledge.search}>
           <Label htmlFor="events-search">Pesquisar eventos</Label>
           <div className="relative">
             <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input ref={searchInput} id="events-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar por título, curso, tipo ou local..." className="pl-9" />
+            <Input ref={searchInput} id="events-search" value={search} onChange={(event) => setSearch(event.target.value)}
+              placeholder="Pesquisar por título, curso, tipo ou local..." className="pl-10" />
           </div>
         </div>
         <Button onClick={() => openForm()}><Plus aria-hidden="true" /> Novo evento</Button>
       </div>
 
-      {loading ? (
-        <Card><CardContent role="status" aria-label="Carregando eventos" className="flex items-center justify-center gap-3 px-4 py-12 text-muted-foreground"><Loader2 aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" />Carregando eventos...</CardContent></Card>
-      ) : filteredEvents.length === 0 ? (
-        <Card className="border-dashed"><CardContent role="status" className="flex flex-col items-center gap-3 px-4 py-12 text-center text-muted-foreground"><CalendarDays aria-hidden="true" className="size-10" /><p>Nenhum evento encontrado.</p></CardContent></Card>
-      ) : (
-        <ul aria-label="Eventos cadastrados" className="space-y-4">
-          {filteredEvents.map((event) => (
-            <li key={event.id} className="min-w-0">
-              <article aria-labelledby={`event-heading-${event.id}`}>
-                <Card className="min-w-0">
-                  <CardContent className="flex min-w-0 flex-col gap-6 px-4 py-4 md:px-6 md:py-6 xl:flex-row xl:items-start">
-                    <div className="min-w-0 flex-1 space-y-4">
-                      <div className="flex min-w-0 items-start gap-3">
-                        {event.image_url && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={event.image_url} alt="" className="h-14 w-20 shrink-0 rounded-sm border object-cover" />
-                        )}
-                        <div className="min-w-0 space-y-2">
-                          <Badge variant="secondary" className="max-w-full whitespace-normal [overflow-wrap:anywhere]">{EVENT_TYPES.find((type) => type.value === event.event_type)?.label ?? event.event_type}</Badge>
-                          <h2 id={`event-heading-${event.id}`} className="text-lg font-semibold leading-7 [overflow-wrap:anywhere]">{event.title}</h2>
-                        </div>
+      <Card className={knowledge.faqListCard}>
+        <CardContent className="min-w-0 p-0">
+          {loading ? (
+            <div role="status" aria-label="Carregando eventos" className={styles.message}>
+              <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+              Carregando eventos...
+            </div>
+          ) : filteredEvents.length === 0 ? (
+            <div role="status" className={styles.message}>
+              <CalendarDays aria-hidden="true" className={styles.emptyIcon} />
+              <p>Nenhum evento encontrado.</p>
+              {search.trim() && <p className="text-sm font-normal">Tente outro título, curso, tipo ou local.</p>}
+            </div>
+          ) : (
+            <ul aria-label="Eventos cadastrados" className={knowledge.faqList}>
+              {filteredEvents.map((event) => (
+                <li key={event.id} className={knowledge.faqRow}>
+                  <article aria-labelledby={`event-heading-${event.id}`} className={styles.event}>
+                    <div className={styles.summary}>
+                      {event.image_url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={event.image_url} alt="" className={styles.cover} />
+                      )}
+                      <div className={styles.details}>
+                        <h2 id={`event-heading-${event.id}`}>{event.title}</h2>
+                        <dl className={styles.metadata}>
+                          <div>
+                            <dt><CalendarDays aria-hidden="true" />Período</dt>
+                            <dd>{formatPeriod(event.event_date, event.event_end_date)}</dd>
+                          </div>
+                          <div>
+                            <dt><GraduationCap aria-hidden="true" />Curso</dt>
+                            <dd>{event.course}</dd>
+                          </div>
+                          <div>
+                            <dt><MapPin aria-hidden="true" />Local</dt>
+                            <dd>{event.location}</dd>
+                          </div>
+                        </dl>
                       </div>
-                      <dl className="grid min-w-0 gap-4 text-sm sm:grid-cols-2 xl:grid-cols-3">
-                        <div className="min-w-0 space-y-1"><dt className="text-muted-foreground">Período</dt><dd className="[overflow-wrap:anywhere]">{formatPeriod(event.event_date, event.event_end_date)}</dd></div>
-                        <div className="min-w-0 space-y-1"><dt className="text-muted-foreground">Curso</dt><dd className="[overflow-wrap:anywhere]">{event.course}</dd></div>
-                        <div className="min-w-0 space-y-1"><dt className="text-muted-foreground">Local</dt><dd className="[overflow-wrap:anywhere]">{event.location}</dd></div>
-                      </dl>
                     </div>
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      <Button variant="outline" size="icon" onClick={() => openForm(event)} aria-label={`Editar ${event.title}`}><Pencil aria-hidden="true" /></Button>
-                      <Button variant="outline" size="icon" className="text-destructive" onClick={(click) => { deleteTrigger.current = click.currentTarget; setDeleting(event); }} aria-label={`Excluir ${event.title}`}><Trash2 aria-hidden="true" /></Button>
+                    <div className={knowledge.faqActions}>
+                      <Badge variant="secondary" className="max-w-full whitespace-normal">
+                        {EVENT_TYPES.find((type) => type.value === event.event_type)?.label ?? event.event_type}
+                      </Badge>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="icon" onClick={() => openForm(event)} aria-label={`Editar ${event.title}`}>
+                          <Pencil aria-hidden="true" />
+                        </Button>
+                        <Button variant="outline" size="icon" className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={(click) => { deleteTrigger.current = click.currentTarget; setDeleting(event); }}
+                          aria-label={`Excluir ${event.title}`}>
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      </div>
                     </div>
-                  </CardContent>
-                </Card>
-              </article>
-            </li>
-          ))}
-        </ul>
-      )}
+                  </article>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="grid max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl" onCloseAutoFocus={(event) => { event.preventDefault(); formTrigger.current?.focus(); }}>
-          <DialogHeader className="pr-8 text-left">
+        <DialogContent showCloseButton={false} className={`${knowledge.dialog} ${styles.editor}`}
+          onCloseAutoFocus={(event) => { event.preventDefault(); formTrigger.current?.focus(); }}>
+          <DialogHeader className="min-w-0 pr-12 text-left">
             <DialogTitle>{editing ? "Editar evento" : "Novo evento"}</DialogTitle>
             <DialogDescription>Informe o período e os dados exibidos no portal público.</DialogDescription>
           </DialogHeader>
-          <div className="grid min-h-0 min-w-0 gap-5 overflow-y-auto px-1 py-1 sm:grid-cols-2 [&>div]:min-w-0" onFocusCapture={(event) => { if (event.target instanceof HTMLElement && event.currentTarget.contains(event.target)) event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }}>
+          <div className={`${knowledge.dialogForm} sm:grid-cols-2 [&>div]:min-w-0`}
+            onFocusCapture={(event) => {
+              if (event.target instanceof HTMLElement && event.currentTarget.contains(event.target)) {
+                event.target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+              }
+            }}>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="event-title">Título</Label>
               <Input id="event-title" value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="Ex: Workshop de Design" />
@@ -234,8 +268,10 @@ export function EventsManager() {
                     <CalendarIcon aria-hidden="true" className="shrink-0" /> {selectedPeriod}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent aria-label="Selecionar período" className="max-h-[var(--radix-popover-content-available-height)] w-auto max-w-[calc(100vw-2rem)] overflow-auto p-0" align="start" collisionPadding={16}>
-                  <Calendar className="[--cell-size:2.75rem]" labels={{ labelNext: () => "Próximo mês", labelPrevious: () => "Mês anterior" }} defaultMonth={form.period?.from} mode="range" locale={ptBR} selected={form.period} onSelect={(period) => setForm({ ...form, period })} numberOfMonths={1} />
+                <PopoverContent aria-label="Selecionar período" className={`${knowledge.palette} ${styles.calendar}`} align="start" collisionPadding={16}>
+                  <Calendar className="[--cell-size:min(2.75rem,calc((100vw-4rem)/7))]" labels={{ labelNext: () => "Próximo mês", labelPrevious: () => "Mês anterior" }}
+                    defaultMonth={form.period?.from} mode="range" locale={ptBR} selected={form.period}
+                    onSelect={(period) => setForm({ ...form, period })} numberOfMonths={1} />
                 </PopoverContent>
               </Popover>
               <p id="event-period-hint" className="text-xs text-muted-foreground">Para um evento de um dia, selecione apenas uma data.</p>
@@ -244,17 +280,21 @@ export function EventsManager() {
               <Label htmlFor="event-type">Tipo</Label>
               <Select value={form.event_type} onValueChange={(event_type) => setForm({ ...form, event_type })}>
                 <SelectTrigger id="event-type" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
+                <SelectContent position="popper" className={`${knowledge.palette} ${styles.options}`}>
                   {EVENT_TYPES.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}
                 </SelectContent>
               </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="event-location">Local</Label>
+              <Input id="event-location" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} placeholder="Ex: Auditório do Bloco F" maxLength={300} />
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="event-course">Curso relacionado</Label>
               <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
                 <Select value={form.course} onValueChange={(course) => setForm({ ...form, course })}>
                   <SelectTrigger id="event-course" className="w-full min-w-0 flex-1"><SelectValue /></SelectTrigger>
-                  <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
+                  <SelectContent position="popper" className={`${knowledge.palette} ${styles.options}`}>
                     {courses.map((course) => <SelectItem key={course.id} value={course.name} className="whitespace-normal [overflow-wrap:anywhere]">{course.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -263,7 +303,7 @@ export function EventsManager() {
                 </Button>
               </div>
               {creatingCourse && (
-                <div id="new-course-panel" className="space-y-2 rounded-sm border bg-muted p-4">
+                <div id="new-course-panel" className="space-y-2 rounded-lg border bg-muted p-4">
                   <Label htmlFor="new-event-course">Nome do novo curso</Label>
                   <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
                     <Input
@@ -277,10 +317,6 @@ export function EventsManager() {
                   </div>
                 </div>
               )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="event-location">Local</Label>
-              <Input id="event-location" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} placeholder="Ex: Auditório do Bloco F" maxLength={300} />
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="event-description">Descrição</Label>
@@ -301,15 +337,28 @@ export function EventsManager() {
               <Input id="event-link-url" type="url" value={form.link_url} onChange={(event) => setForm({ ...form, link_url: event.target.value })} placeholder="https://exemplo.com/inscricoes" />
             </div>
           </div>
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
+          <DialogFooter className="flex-col gap-2 border-t pt-4 sm:flex-row">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={() => void handleSave()} disabled={saving} aria-busy={saving}>{saving && <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}{saving ? "Salvando..." : "Salvar"}</Button>
+            <Button onClick={() => void handleSave()} disabled={saving} aria-busy={saving}>
+              {saving && <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" />}
+              {saving ? "Salvando..." : "Salvar"}
+            </Button>
           </DialogFooter>
+          <DialogClose asChild>
+            <Button variant="ghost" size="icon" aria-label="Fechar formulário de evento" className="absolute top-3 right-3 md:top-5 md:right-5">
+              <X aria-hidden="true" />
+            </Button>
+          </DialogClose>
         </DialogContent>
       </Dialog>
 
       <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => { if (!open) setDeleting(null); }}>
-        <AlertDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" onCloseAutoFocus={(event) => { event.preventDefault(); if (deleteTrigger.current?.isConnected) deleteTrigger.current.focus(); else searchInput.current?.focus(); }}>
+        <AlertDialogContent className={`${knowledge.dialog} ${styles.confirm}`}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (deleteTrigger.current?.isConnected) deleteTrigger.current.focus();
+            else searchInput.current?.focus();
+          }}>
           <AlertDialogHeader className="text-left">
             <AlertDialogTitle>Excluir evento?</AlertDialogTitle>
             <AlertDialogDescription tabIndex={0} aria-label="Efeito da exclusão" className="max-h-[40dvh] overflow-y-auto rounded-sm [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">O evento “{deleting?.title}” será removido permanentemente.</AlertDialogDescription>

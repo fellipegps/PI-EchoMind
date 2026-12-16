@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { DoorOpen, Pencil, Plus, QrCode, Save, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,6 +9,8 @@ import { anapolisDestinations } from "@/app/(public)/components/campus-guide/pla
 import { geoCampusApi, type Building, type BuildingAccessStatus, type IndoorSpace } from "@/lib/geocampus-api";
 import { PlaceMediaManager } from "./place-media-manager";
 import { PlaceQrCode } from "./place-qr-code";
+import knowledge from "../base-de-conhecimento/knowledge-base.module.css";
+import styles from "./campi.module.css";
 
 function SpaceForm({ building, space, onChanged, onClose }: {
   building: Building;
@@ -49,7 +51,7 @@ function SpaceForm({ building, space, onChanged, onClose }: {
 
   return <form className="grid gap-3 rounded-lg border p-4" onSubmit={(event) => void save(event)}>
     <h4 className="font-medium">{space ? "Editar local interno" : "Novo local interno"}</h4>
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className={styles.fields}>
       <label className="grid gap-2 text-sm">Nome do local interno<Input name="name" defaultValue={space?.name} required minLength={2} maxLength={200} disabled={saving} /></label>
       <label className="grid gap-2 text-sm">Tipo<Input name="kind" defaultValue={space?.kind ?? "sala"} required minLength={2} maxLength={100} disabled={saving} /></label>
       <label className="grid gap-2 text-sm">Piso<Input name="floor" defaultValue={space?.floor ?? ""} maxLength={50} disabled={saving} /></label>
@@ -88,29 +90,36 @@ function AccessForm({ building, onChanged }: { building: Building; onChanged: ()
     }
   }
 
-  return <form className="grid gap-3 border-t pt-4" aria-labelledby="building-access-title" onSubmit={(event) => void save(event)}>
-    <h3 id="building-access-title" className="font-semibold">Referência de acesso</h3>
-    <p className="text-sm text-muted-foreground">Aparece na ficha do bloco na maquete. Deixe em branco para usar o texto da maquete.</p>
-    <label className="grid gap-2 text-sm">Status da entrada
-      <select name="access_status" defaultValue={building.access_status ?? ""} disabled={saving}
-        className="min-h-11 rounded-lg border border-input bg-card px-3 text-sm">
-        <option value="">{fallback ? `Usar o da maquete (${fallbackStatus})` : "Usar o da maquete"}</option>
-        <option value="confirmed">Entrada confirmada</option>
-        <option value="unconfirmed">Entrada a confirmar</option>
-      </select>
-    </label>
-    <label className="grid gap-2 text-sm">Como chegar à entrada
-      <Textarea name="access_description" defaultValue={building.access_description ?? ""} maxLength={2000}
-        placeholder={fallback?.description ?? ""} disabled={saving} />
-    </label>
-    <div><Button type="submit" disabled={saving}>Salvar referência de acesso</Button></div>
+  return <form className={styles.access} aria-labelledby="building-access-title" onSubmit={(event) => void save(event)}>
+    <div className="grid gap-1">
+      <h3 id="building-access-title" className="flex items-center gap-2"><DoorOpen aria-hidden="true" className="size-5 text-primary" />Referência de acesso</h3>
+      <p className="text-sm text-muted-foreground">Aparece na ficha do bloco na maquete. Deixe em branco para usar o texto da maquete.</p>
+    </div>
+    <div className={styles.fields}>
+      <div className={knowledge.search}>
+        <Label htmlFor="building-access-status">Status da entrada</Label>
+        <select id="building-access-status" name="access_status" defaultValue={building.access_status ?? ""} disabled={saving}
+          className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          <option value="">{fallback ? `Usar o da maquete (${fallbackStatus})` : "Usar o da maquete"}</option>
+          <option value="confirmed">Entrada confirmada</option>
+          <option value="unconfirmed">Entrada a confirmar</option>
+        </select>
+      </div>
+      <div className={knowledge.search}>
+        <Label htmlFor="building-access-description">Como chegar à entrada</Label>
+        <Textarea id="building-access-description" name="access_description" defaultValue={building.access_description ?? ""} maxLength={2000}
+          placeholder={fallback?.description ?? ""} disabled={saving} className="min-h-24 rounded-lg bg-background" />
+      </div>
+    </div>
+    <div><Button type="submit" disabled={saving}><Save aria-hidden="true" />Salvar referência de acesso</Button></div>
   </form>;
 }
 
-function BuildingDetails({ building, spaces, publicSlug, onChanged }: {
+export function CampusBuildingManager({ building, spaces, publicSlug, onChanged, onPreview }: {
   building: Building;
   spaces: IndoorSpace[];
   publicSlug: string;
+  onPreview: (id: string) => void;
   onChanged: () => Promise<void>;
 }) {
   const [renaming, setRenaming] = useState(false);
@@ -118,6 +127,14 @@ function BuildingDetails({ building, spaces, publicSlug, onChanged }: {
   const [photoSpaceId, setPhotoSpaceId] = useState<string | null>(null);
   const editing = spaces.find((space) => space.id === spaceEditor);
   const photoSpace = spaces.find((space) => space.id === photoSpaceId);
+  const photoHeading = useRef<HTMLHeadingElement>(null);
+  const photoTrigger = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!photoSpaceId) return;
+    photoHeading.current?.focus({ preventScroll: true });
+    photoHeading.current?.scrollIntoView?.({ block: "start" });
+  }, [photoSpaceId]);
 
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,22 +158,26 @@ function BuildingDetails({ building, spaces, publicSlug, onChanged }: {
   }
 
   return <>
-    <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => void rename(event)}>
-      <div className="min-w-0 flex-1 space-y-2">
+    <form className={styles.rename} onSubmit={(event) => void rename(event)}>
+      <div className={knowledge.search}>
         <Label htmlFor="campus-building-name">Nome do bloco</Label>
         <Input key={building.name} id="campus-building-name" name="name" defaultValue={building.name}
           required minLength={2} maxLength={200} disabled={renaming} />
       </div>
-      <Button type="submit" disabled={renaming}>Salvar nome do bloco</Button>
+      <Button type="submit" disabled={renaming}><Save aria-hidden="true" />Salvar nome do bloco</Button>
     </form>
     {building.model_destination_id && <AccessForm key={`${building.access_status}:${building.access_description}`}
       building={building} onChanged={onChanged} />}
-    <PlaceMediaManager campusId={building.campus_id} placeType="building" placeId={building.id} placeName={building.name}
-      photos={building.photos} onChanged={onChanged} />
+    <div className={styles.media}>
+      <PlaceMediaManager campusId={building.campus_id} placeType="building" placeId={building.id} placeName={building.name}
+        photos={building.photos} onChanged={onChanged} />
+      <PlaceQrCode publicSlug={publicSlug} placeType="building" publicCode={building.public_code} placeName={building.name}
+        onOpen={() => onPreview("building:" + building.id)} />
+    </div>
     <section className="grid gap-3 border-t pt-4" aria-labelledby="indoor-places-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 id="indoor-places-title" className="font-semibold">Locais internos</h3>
-        <Button type="button" variant="outline" onClick={() => setSpaceEditor("new")}>Novo local interno</Button>
+        <h3 id="indoor-places-title" className="flex items-center gap-2 font-semibold"><DoorOpen aria-hidden="true" className="size-5 text-primary" />Locais internos</h3>
+        <Button type="button" variant="outline" onClick={() => setSpaceEditor("new")}><Plus aria-hidden="true" />Novo local interno</Button>
       </div>
       {spaceEditor && <SpaceForm key={spaceEditor} space={editing} building={building} onChanged={onChanged}
         onClose={() => setSpaceEditor(null)} />}
@@ -168,46 +189,32 @@ function BuildingDetails({ building, spaces, publicSlug, onChanged }: {
             {!space.active && <p className="text-xs text-muted-foreground">Oculto no portal</p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" type="button" onClick={() => setSpaceEditor(space.id)} aria-label={"Editar " + space.name}>Editar</Button>
-            <Button variant="outline" type="button" onClick={() => setPhotoSpaceId(space.id)}
-              aria-label={"Fotos e QR Code de " + space.name}>Fotos e QR Code</Button>
+            <Button variant="outline" type="button" onClick={() => setSpaceEditor(space.id)} aria-label={"Editar " + space.name}><Pencil aria-hidden="true" />Editar</Button>
+            <Button variant="outline" type="button" onClick={(event) => {
+              photoTrigger.current = event.currentTarget;
+              setPhotoSpaceId(space.id);
+            }}
+              aria-label={"Fotos e QR Code de " + space.name}><QrCode aria-hidden="true" />Fotos e QR Code</Button>
           </div>
         </li>)}
       </ul> : <p className="text-sm text-muted-foreground">Nenhum local interno cadastrado neste bloco.</p>}
-      {photoSpace && <div className="grid items-start gap-3 lg:grid-cols-2">
-        <PlaceMediaManager key={photoSpace.id} campusId={building.campus_id} placeType="space" placeId={photoSpace.id}
-          placeName={photoSpace.name} photos={photoSpace.photos} onChanged={onChanged} />
-        <PlaceQrCode key={photoSpace.public_code} publicSlug={publicSlug} placeType="space"
-          publicCode={photoSpace.public_code} placeName={photoSpace.name} />
-      </div>}
+      {photoSpace && <section className="grid min-w-0 gap-3" aria-labelledby="space-photos-title">
+        <div className="flex items-center justify-between gap-2">
+          <h4 id="space-photos-title" tabIndex={-1} ref={photoHeading} className="scroll-mt-6 font-semibold [overflow-wrap:anywhere]">
+            Fotos e QR Code de {photoSpace.name}
+          </h4>
+          <Button type="button" size="icon" variant="ghost" aria-label="Fechar fotos do local interno" onClick={() => {
+            setPhotoSpaceId(null);
+            photoTrigger.current?.focus();
+          }}><X aria-hidden="true" /></Button>
+        </div>
+        <div key={photoSpace.id} className={styles.media}>
+          <PlaceMediaManager campusId={building.campus_id} placeType="space" placeId={photoSpace.id}
+            placeName={photoSpace.name} photos={photoSpace.photos} onChanged={onChanged} />
+          <PlaceQrCode publicSlug={publicSlug} placeType="space" onOpen={() => onPreview("space:" + photoSpace.id)}
+            publicCode={photoSpace.public_code} placeName={photoSpace.name} />
+        </div>
+      </section>}
     </section>
   </>;
-}
-
-export function CampusBuildingManager({ buildings, spaces, buildingId, onSelect, publicSlug, onChanged }: {
-  buildings: Building[];
-  spaces: IndoorSpace[];
-  buildingId: string;
-  onSelect: (id: string) => void;
-  publicSlug: string;
-  onChanged: () => Promise<void>;
-}) {
-  const building = buildings.find((item) => item.id === buildingId);
-  return <Card id="campus-building-manager">
-    <CardHeader><CardTitle><h2>Blocos e locais internos</h2></CardTitle></CardHeader>
-    <CardContent className="grid min-w-0 gap-4">
-      {buildings.length ? <>
-        <div className="grid gap-2">
-          <Label htmlFor="campus-building-select">Bloco</Label>
-          <select id="campus-building-select" className="min-h-11 rounded-lg border border-input bg-card px-3 text-sm"
-            value={building?.id ?? ""} onChange={(event) => onSelect(event.target.value)}>
-            <option value="">Selecione um bloco</option>
-            {buildings.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </div>
-        {building && <BuildingDetails key={building.id} building={building}
-          spaces={spaces.filter((space) => space.building_id === building.id)} publicSlug={publicSlug} onChanged={onChanged} />}
-      </> : <p className="text-sm text-muted-foreground">A equipe EchoMind ainda não configurou blocos neste campus.</p>}
-    </CardContent>
-  </Card>;
 }

@@ -3,7 +3,7 @@ import {createSatelliteMap} from './campus-satellite.js';
 import {campusPlacePhotos} from '../campus-place-photos';
 
 export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, modelKey, origin, showUnlinked, onUnavailable,
-  managePlace, initialView, onViewChange}) {
+  onSelectPlace, initialView, onViewChange}) {
   const get = (id) => root.querySelector('#' + id);
   const markersElement = get('markers');
   const about = get('about');
@@ -36,21 +36,8 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
     return response.json();
   }
 
-  function sourceLinks(list, ids, sources) {
-    list.replaceChildren(...[...new Set(ids)].map((id) => {
-      const li = document.createElement('li');
-      const link = document.createElement('a');
-      link.textContent = sources[id].label;
-      link.href = sources[id].url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      li.append(link);
-      return li;
-    }));
-  }
-
   async function init() {
-    const [{destinations: modelDestinations, sources, aboutSources}, buildings, context] = await Promise.all([
+    const [{destinations: modelDestinations}, buildings, context] = await Promise.all([
       readData('destinations.json'), readData('buildings.geojson'), readData('context.geojson'),
     ]);
     if (signal.aborted) return;
@@ -85,17 +72,8 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
     entryLabel.className = 'entry-pin';
     entryLabel.hidden = true;
     markersElement.append(entryLabel);
-    sourceLinks(get('about-sources'), aboutSources ?? [], sources ?? {});
-    const manageButton = get('manage-map-place');
-    manageButton.addEventListener('click', () => {
-      if (active?.place) managePlace?.(active.place.id);
-    });
 
-    function select(id) {
-      const destination = destinationsById.get(id);
-      if (!destination) return;
-      active = destination;
-      const confirmed = destination.entry.status === 'confirmed';
+    function showPublicDetail(destination) {
       const internalPlaces = destination.place?.spaces ?? (destination.laboratories ?? []).map((name) => ({name}));
       const name = destination.place?.name ?? destination.name;
       get('map-detail-name').textContent = name;
@@ -125,18 +103,29 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       });
       get('map-detail-labs').replaceChildren(...labItems);
       mapDetail.hidden = false;
-      entryLabel.classList.toggle('confirmed', confirmed);
-      entryLabel.innerHTML = icon('door');
-      entryLabel.append(confirmed ? 'Entrada' : 'Entrada aproximada');
-      // Sem balão de entrada no mapa: o acesso fica só no card lateral.
-      entryLabel.hidden = true;
       const placeLink = get('public-place-link');
       const href = destination.href;
       placeLink.hidden = !href;
       if (href) placeLink.href = href;
       else placeLink.removeAttribute('href');
-      manageButton.hidden = !managePlace || !destination.place;
+    }
 
+    function select(id) {
+      const destination = destinationsById.get(id);
+      if (!destination) return;
+      active = destination;
+      if (onSelectPlace && destination.place) {
+        mapDetail.hidden = true;
+        onSelectPlace({id: destination.place.id, close: () => resetSelection(true)});
+      } else {
+        showPublicDetail(destination);
+      }
+      const confirmed = destination.entry.status === 'confirmed';
+      entryLabel.classList.toggle('confirmed', confirmed);
+      entryLabel.innerHTML = icon('door');
+      entryLabel.append(confirmed ? 'Entrada' : 'Entrada aproximada');
+      // Sem balão de entrada no mapa: o acesso fica só no card lateral.
+      entryLabel.hidden = true;
       for (const [pinId, pin] of pins) pin.setAttribute('aria-pressed', String(pinId === id));
       selectInView(destination);
     }
@@ -150,7 +139,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       pin.setAttribute('aria-label', name);
       pin.title = name;
       pin.setAttribute('aria-pressed', 'false');
-      pin.setAttribute('aria-controls', 'map-detail');
+      pin.setAttribute('aria-controls', onSelectPlace && destination.place ? 'campus-map-selection' : 'map-detail');
       const point = !buildingById.has(destination.id);
       if (point) {
         pin.classList.add('reference-pin');
@@ -161,7 +150,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
       } else pin.textContent = destination.shortName;
       pin.addEventListener('click', (event) => {
         select(destination.id);
-        if (event.detail === 0) get('map-detail-close').focus({preventScroll: true});
+        if (event.detail === 0 && !mapDetail.hidden) get('map-detail-close').focus({preventScroll: true});
       });
       pins.set(destination.id, pin);
       markersElement.append(pin);
@@ -173,6 +162,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
     function resetSelection(restoreFocus) {
       const previous = active;
       active = undefined;
+      onSelectPlace?.(null);
       mapDetail.hidden = true;
       get('map-detail-photos').replaceChildren();
       entryLabel.hidden = true;
@@ -194,7 +184,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
 
     get('map-detail-close').addEventListener('click', () => resetSelection(true));
     get('map-stage').addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !mapDetail.hidden) resetSelection(true);
+      if (event.key === 'Escape' && active) resetSelection(true);
     });
     compass.addEventListener('click', () => scene?.north());
     mapTools.addEventListener('click', (event) => {
@@ -220,7 +210,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
     function visibleMarkers(mode) {
       if (mode !== view) return [];
       const markers = roofPins.map((pin) => pin.id === active?.id
-        ? {...pin, priority: 3, popup: mapDetail}
+        ? {...pin, priority: 3, popup: mapDetail.hidden ? undefined : mapDetail}
         : {...pin, priority: pin.id === 'ginasio' ? 1 : 0});
       return markers;
     }
@@ -315,6 +305,7 @@ export function mountCampusGuide(root, {satelliteTiles, placeLinks, places, mode
     },
     destroy() {
       controller.abort();
+      onSelectPlace?.(null);
       destroyScene?.();
       destroySatellite?.();
       if (about.open) about.close();

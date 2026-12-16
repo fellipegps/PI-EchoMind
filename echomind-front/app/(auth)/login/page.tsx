@@ -40,7 +40,7 @@ export default function LoginPage() {
         </AuthFields>
         <AuthActions>
           <AuthSubmit loading={loading}>Entrar</AuthSubmit>
-          <Button asChild variant="outline" className="w-full">
+          <Button asChild variant="outline" className="h-11 w-full">
             <Link href="/registrar-conta"><UserPlus aria-hidden="true" />Criar conta</Link>
           </Button>
           <AuthLink href="/recuperar-senha">Esqueci minha senha</AuthLink>

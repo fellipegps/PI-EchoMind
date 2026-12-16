@@ -9,13 +9,14 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
-import { PageHeader } from "@/components/page-header";
 import { PageContainer } from "@/components/page-container";
 import { configApi } from "@/lib/api";
 import type { Config } from "@/lib/api";
 import { PublicPortalCard } from "./public-portal-card";
 import { PrivacySettingsCard } from "./privacy-settings-card";
 import { ChangePasswordCard } from "./change-password-card";
+import knowledge from "../base-de-conhecimento/knowledge-base.module.css";
+import styles from "./settings.module.css";
 
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
@@ -95,8 +96,11 @@ export default function SettingsPage() {
 
   if (loading) {
     return (
-      <PageContainer variant="form">
-        <PageHeader title="Configurações do Sistema" description="Gerencie os dados institucionais e o acesso ao portal público" />
+      <PageContainer variant="wide" className={`${knowledge.page} space-y-0`}>
+        <header className={knowledge.heading}>
+          <h1>Configurações do Sistema</h1>
+          <p>Gerencie os dados institucionais e o acesso ao portal público.</p>
+        </header>
         <div role="status" aria-label="Carregando configurações" className="space-y-6">
           <p className="text-sm text-muted-foreground">Carregando configurações…</p>
           <Skeleton aria-hidden="true" className="h-96 w-full motion-reduce:animate-none" />
@@ -106,18 +110,21 @@ export default function SettingsPage() {
   }
 
   return (
-    <PageContainer variant="form">
-      <PageHeader title="Configurações do Sistema" description="Gerencie os dados institucionais e o acesso ao portal público" />
+    <PageContainer variant="wide" className={`${knowledge.page} space-y-0`}>
+      <header className={knowledge.heading}>
+          <h1>Configurações do Sistema</h1>
+          <p>Gerencie os dados institucionais e o acesso ao portal público.</p>
+        </header>
 
-      <div className="grid gap-6">
-        <Card className="gap-5 overflow-hidden pb-0">
-          <CardHeader className="px-4 md:px-6">
+      <div className={styles.settings}>
+        <Card>
+          <CardHeader>
             <CardTitle><h2 className="text-lg">Dados da Instituição</h2></CardTitle>
             <CardDescription>
               Informações essenciais para a calibração das respostas da IA.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6 px-4 md:px-6">
+          <CardContent className="space-y-6">
             <fieldset className="min-w-0 space-y-4">
               <legend className="mb-4 text-sm font-semibold">Identidade institucional</legend>
             <div className="space-y-2">
@@ -192,7 +199,7 @@ export default function SettingsPage() {
             </div>
             </fieldset>
           </CardContent>
-          <CardFooter className="border-t bg-muted/20 px-4 py-4 [.border-t]:pt-4 md:px-6">
+          <CardFooter>
             <Button onClick={handleSave} disabled={saving || privacySaving} aria-busy={saving} className="w-full sm:w-auto sm:min-w-40">
               {saving && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />}
               {saving ? "Salvando…" : "Salvar Alterações"}
