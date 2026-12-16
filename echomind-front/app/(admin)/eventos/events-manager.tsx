@@ -36,8 +36,9 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { EVENT_TYPES } from "./constants";
+import { EVENT_DESCRIPTION_MAX_LENGTH, EVENT_TYPE_MAX_LENGTH, EVENT_TYPES, eventTypeLabel } from "./constants";
 import type { EventFormState } from "./types";
+import { EventTypeCombobox } from "./event-type-combobox";
 import { useEvents } from "./use-events";
 import knowledge from "../base-de-conhecimento/knowledge-base.module.css";
 import styles from "./events.module.css";
@@ -45,7 +46,7 @@ import styles from "./events.module.css";
 const EMPTY_FORM: EventFormState = {
   title: "",
   period: undefined,
-  event_type: "outro",
+  event_type: "Outro",
   course: "Geral",
   description: "",
   location: "",
@@ -87,12 +88,31 @@ export function EventsManager() {
   const [previewFailed, setPreviewFailed] = useState(false);
   const [creatingCourse, setCreatingCourse] = useState(false);
   const [newCourseName, setNewCourseName] = useState("");
+  const [creatingType, setCreatingType] = useState(false);
+  const [newTypeName, setNewTypeName] = useState("");
+  const [createdTypes, setCreatedTypes] = useState<string[]>([]);
+
+  const typeOptions = useMemo(() => {
+    const options: string[] = [];
+    const seen = new Set<string>();
+    const add = (label: string) => {
+      const key = label.toLocaleLowerCase("pt-BR");
+      if (!label || seen.has(key)) return;
+      seen.add(key);
+      options.push(label);
+    };
+    EVENT_TYPES.forEach((type) => add(type.label));
+    [...events.map((event) => eventTypeLabel(event.event_type)), ...createdTypes]
+      .sort((a, b) => a.localeCompare(b, "pt-BR"))
+      .forEach(add);
+    return options;
+  }, [events, createdTypes]);
 
   const filteredEvents = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
     if (!term) return events;
     return events.filter((event) =>
-      [event.title, event.event_type, event.course, event.location]
+      [event.title, eventTypeLabel(event.event_type), event.course, event.location]
         .join(" ")
         .toLocaleLowerCase("pt-BR")
         .includes(term)
@@ -105,6 +125,8 @@ export function EventsManager() {
     setPreviewFailed(false);
     setCreatingCourse(false);
     setNewCourseName("");
+    setCreatingType(false);
+    setNewTypeName("");
     setForm(
       event
         ? {
@@ -113,7 +135,7 @@ export function EventsManager() {
               from: parseEventDate(event.event_date),
               to: parseEventDate(event.event_end_date),
             },
-            event_type: event.event_type,
+            event_type: eventTypeLabel(event.event_type),
             course: event.course,
             description: event.description ?? "",
             location: event.location,
@@ -128,6 +150,10 @@ export function EventsManager() {
   const handleSave = async () => {
     if (!form.title.trim() || !form.period?.from || !form.location.trim() || !form.course.trim()) {
       toast.error("Preencha título, período, curso e local.");
+      return;
+    }
+    if (form.event_type.trim().length < 2) {
+      toast.error("Informe o tipo do evento com pelo menos 2 caracteres.");
       return;
     }
     if (!isValidExternalUrl(form.image_url.trim(), ["https:"])) {
@@ -157,6 +183,19 @@ export function EventsManager() {
     setForm((current) => ({ ...current, course: course.name }));
     setNewCourseName("");
     setCreatingCourse(false);
+  };
+
+  const handleCreateType = () => {
+    const name = newTypeName.trim().replace(/\s+/g, " ");
+    if (name.length < 2) {
+      toast.error("Informe um nome de tipo com pelo menos 2 caracteres.");
+      return;
+    }
+    const existing = typeOptions.find((option) => option.toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"));
+    if (!existing) setCreatedTypes((current) => [...current, name]);
+    setForm((current) => ({ ...current, event_type: existing ?? name }));
+    setNewTypeName("");
+    setCreatingType(false);
   };
 
   const selectedPeriod = form.period?.from
@@ -222,7 +261,7 @@ export function EventsManager() {
                     </div>
                     <div className={knowledge.faqActions}>
                       <Badge variant="secondary" className="max-w-full whitespace-normal">
-                        {EVENT_TYPES.find((type) => type.value === event.event_type)?.label ?? event.event_type}
+                        {eventTypeLabel(event.event_type)}
                       </Badge>
                       <div className="flex gap-2">
                         <Button variant="outline" size="icon" onClick={() => openForm(event)} aria-label={`Editar ${event.title}`}>
@@ -276,16 +315,35 @@ export function EventsManager() {
               </Popover>
               <p id="event-period-hint" className="text-xs text-muted-foreground">Para um evento de um dia, selecione apenas uma data.</p>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="event-type">Tipo</Label>
-              <Select value={form.event_type} onValueChange={(event_type) => setForm({ ...form, event_type })}>
-                <SelectTrigger id="event-type" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent position="popper" className={`${knowledge.palette} ${styles.options}`}>
-                  {EVENT_TYPES.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+                <EventTypeCombobox id="event-type" value={form.event_type} options={typeOptions}
+                  onChange={(event_type) => setForm((current) => ({ ...current, event_type }))}
+                  placeholder="Ex: Palestra ou Bolsa de estudos" maxLength={EVENT_TYPE_MAX_LENGTH} describedBy="event-type-hint"
+                  contentClassName={`${knowledge.palette} ${styles.options}`} />
+                <Button type="button" variant="outline" onClick={() => setCreatingType((current) => !current)} aria-expanded={creatingType} aria-controls="new-type-panel">
+                  <Plus aria-hidden="true" /> Criar tipo
+                </Button>
+              </div>
+              <p id="event-type-hint" className="text-xs text-muted-foreground">Escolha um tipo da lista ou digite um novo. Tipos novos ficam salvos com o evento.</p>
+              {creatingType && (
+                <div id="new-type-panel" className="space-y-2 rounded-lg border bg-muted p-4">
+                  <Label htmlFor="new-event-type">Nome do novo tipo</Label>
+                  <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+                    <Input
+                      id="new-event-type"
+                      value={newTypeName}
+                      onChange={(event) => setNewTypeName(event.target.value)}
+                      placeholder="Ex: Bolsa de estudos"
+                      maxLength={EVENT_TYPE_MAX_LENGTH}
+                    />
+                    <Button type="button" onClick={handleCreateType}>Adicionar</Button>
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="event-location">Local</Label>
               <Input id="event-location" value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} placeholder="Ex: Auditório do Bloco F" maxLength={300} />
             </div>
@@ -320,7 +378,10 @@ export function EventsManager() {
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="event-description">Descrição</Label>
-              <Textarea id="event-description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="Detalhes do evento..." rows={3} className="max-h-48 min-h-24 resize-none overflow-y-auto [field-sizing:fixed]" />
+              <Textarea id="event-description" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="Detalhes do evento..." rows={3} maxLength={EVENT_DESCRIPTION_MAX_LENGTH} aria-describedby="event-description-count" className="max-h-48 min-h-24 resize-none overflow-y-auto [field-sizing:fixed]" />
+              <p id="event-description-count" className={`text-right text-xs tabular-nums ${form.description.length >= EVENT_DESCRIPTION_MAX_LENGTH ? "text-destructive" : "text-muted-foreground"}`}>
+                {form.description.length.toLocaleString("pt-BR")}/{EVENT_DESCRIPTION_MAX_LENGTH.toLocaleString("pt-BR")} caracteres
+              </p>
             </div>
             <div className="space-y-2 sm:col-span-2">
               <Label htmlFor="event-image-url">URL da imagem de capa</Label>

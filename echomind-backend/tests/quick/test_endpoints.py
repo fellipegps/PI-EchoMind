@@ -63,8 +63,34 @@ class TestCreateEvent:
         )
         assert resp.status_code == 422
 
-    def test_create_event_invalid_type(self, client: TestClient, sample_event_data: dict):
-        resp = client.post("/events", json={**sample_event_data, "event_type": "tipo_invalido"})
+    @pytest.mark.parametrize("event_type", ["x", "a" * 61, "Feira\x00"])
+    def test_create_event_invalid_type(self, client: TestClient, sample_event_data: dict, event_type: str):
+        resp = client.post("/events", json={**sample_event_data, "event_type": event_type})
+        assert resp.status_code == 422
+
+    def test_create_event_accepts_free_type(self, client: TestClient, sample_event_data: dict):
+        resp = client.post("/events", json={**sample_event_data, "event_type": "  Bolsa   de estudos "})
+        assert resp.status_code == 201
+        assert resp.json()["event_type"] == "Bolsa de estudos"
+
+    def test_create_event_maps_default_type_label_to_code(self, client: TestClient, sample_event_data: dict):
+        resp = client.post("/events", json={**sample_event_data, "event_type": "promoção"})
+        assert resp.status_code == 201
+        assert resp.json()["event_type"] == "promocao"
+
+    def test_create_event_reuses_existing_free_type_spelling(self, client: TestClient, sample_event_data: dict):
+        client.post("/events", json={**sample_event_data, "event_type": "Bolsa de Estudos"})
+        resp = client.post("/events", json={**sample_event_data, "event_type": "bolsa de estudos"})
+        assert resp.status_code == 201
+        assert resp.json()["event_type"] == "Bolsa de Estudos"
+
+    def test_create_event_accepts_long_description(self, client: TestClient, sample_event_data: dict):
+        resp = client.post("/events", json={**sample_event_data, "description": "a" * 5000})
+        assert resp.status_code == 201
+        assert len(resp.json()["description"]) == 5000
+
+    def test_create_event_rejects_description_over_limit(self, client: TestClient, sample_event_data: dict):
+        resp = client.post("/events", json={**sample_event_data, "description": "a" * 5001})
         assert resp.status_code == 422
 
     def test_create_event_no_description(self, client: TestClient, sample_event_data: dict):
@@ -182,7 +208,7 @@ class TestUpdateEvent:
 
         response = client.put(
             f"/events/{created['id']}",
-            json={"event_type": "tipo_invalido"},
+            json={"event_type": "x"},
         )
 
         assert response.status_code == 422

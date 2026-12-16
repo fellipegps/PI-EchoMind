@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, ExternalLink, GraduationCap, MapPin } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PublicEvent } from "@/lib/api";
-import { EVENT_TYPES } from "../../(admin)/eventos/constants";
+import { eventTypeLabel as baseEventTypeLabel } from "../../(admin)/eventos/constants";
 import styles from "./public-events.module.css";
 
 const PAGE_SIZE = 6;
@@ -81,7 +81,7 @@ export function safeEventUrl(value: string | null, protocols: string[]) {
 }
 
 export function eventTypeLabel(value: string) {
-  return EVENT_TYPES.find((type) => type.value === value)?.label;
+  return value ? baseEventTypeLabel(value) : undefined;
 }
 
 export function publicEventHref(publicSlug: string, id: string) {
