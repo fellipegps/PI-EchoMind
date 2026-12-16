@@ -100,7 +100,33 @@ class PublicFaqResponse(BaseModel):
 # ══════════════════════════════════════════════════════════════════════════════
 
 EVENT_DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
-EVENT_TYPES = {"palestra", "feriado", "promocao", "workshop", "reuniao", "evento_social", "outro"}
+EVENT_TYPE_LABELS = {
+    "palestra": "Palestra",
+    "feriado": "Feriado",
+    "promocao": "Promoção",
+    "workshop": "Workshop",
+    "reuniao": "Reunião",
+    "evento_social": "Evento Social",
+    "outro": "Outro",
+}
+EVENT_TYPES = set(EVENT_TYPE_LABELS)
+EVENT_TYPE_MAX_LENGTH = 60
+
+
+def normalize_event_type(value: str) -> str:
+    """Aceita um tipo padrão (pelo código ou pelo nome) ou um tipo livre do admin."""
+    if any(ord(char) < 32 or ord(char) == 127 for char in value.strip()):
+        raise ValueError("event_type não pode conter caracteres de controle.")
+    normalized = " ".join(value.split())
+    if len(normalized) < 2:
+        raise ValueError("event_type deve ter pelo menos 2 caracteres.")
+    if len(normalized) > EVENT_TYPE_MAX_LENGTH:
+        raise ValueError(f"event_type deve ter no máximo {EVENT_TYPE_MAX_LENGTH} caracteres.")
+    key = normalized.casefold()
+    for slug, label in EVENT_TYPE_LABELS.items():
+        if key in (slug, label.casefold()):
+            return slug
+    return normalized
 
 
 def sao_paulo_today() -> date:
@@ -172,6 +198,9 @@ def normalize_event_course(value: str) -> str:
     return normalized
 
 
+EVENT_DESCRIPTION_MAX_LENGTH = 5000
+
+
 class EventCourseCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=200)
 
@@ -193,7 +222,7 @@ class EventCreate(BaseModel):
     event_end_date: Optional[str] = Field(None, pattern=EVENT_DATE_PATTERN)
     event_type: str    = Field(..., examples=["palestra"])
     course: str = Field(default="Geral", min_length=2, max_length=200)
-    description: Optional[str] = Field(None, max_length=2000)
+    description: Optional[str] = Field(None, max_length=EVENT_DESCRIPTION_MAX_LENGTH)
     location: str = Field(default="Local a definir", min_length=2, max_length=300)
     image_url: Optional[str] = Field(None, max_length=2000)
     link_url: Optional[str] = Field(None, max_length=2000)
@@ -208,9 +237,7 @@ class EventCreate(BaseModel):
     @field_validator("event_type")
     @classmethod
     def validate_event_type(cls, v: str) -> str:
-        if v not in EVENT_TYPES:
-            raise ValueError(f"Tipo inválido. Permitidos: {EVENT_TYPES}")
-        return v
+        return normalize_event_type(v)
 
     @field_validator("course")
     @classmethod
@@ -240,7 +267,7 @@ class EventUpdate(BaseModel):
     event_end_date: Optional[str] = Field(None, pattern=EVENT_DATE_PATTERN)
     event_type: Optional[str]  = None
     course: Optional[str] = Field(None, min_length=2, max_length=200)
-    description: Optional[str] = Field(None, max_length=2000)
+    description: Optional[str] = Field(None, max_length=EVENT_DESCRIPTION_MAX_LENGTH)
     location: Optional[str] = Field(None, min_length=2, max_length=300)
     image_url: Optional[str] = Field(None, max_length=2000)
     link_url: Optional[str] = Field(None, max_length=2000)
@@ -257,9 +284,7 @@ class EventUpdate(BaseModel):
     def validate_event_type(cls, v: Optional[str]) -> Optional[str]:
         if v is None:
             return v
-        if v not in EVENT_TYPES:
-            raise ValueError(f"Tipo inválido. Permitidos: {EVENT_TYPES}")
-        return v
+        return normalize_event_type(v)
 
     @field_validator("course")
     @classmethod

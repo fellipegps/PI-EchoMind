@@ -32,6 +32,7 @@ from .unanswered_triage import answer_admits_missing_information, question_finge
 from .structured_logging import emit_event, safe_error_code
 from .middleware import latency_store
 from .schemas import (
+    EVENT_TYPES,
     ConfigUpdate,
     EventCourseCreate,
     EventCreate,
@@ -405,6 +406,21 @@ def get_public_events(
     return get_events(db, tenant_id, today=today)
 
 
+def _canonical_event_type(db: Session, tenant_id: str, value: str) -> str:
+    """Reaproveita a grafia de um tipo livre que o tenant já usa (sem diferenciar maiúsculas)."""
+    if value in EVENT_TYPES:
+        return value
+    existing = (
+        db.query(CompanyEvent.event_type)
+        .filter(
+            CompanyEvent.tenant_id == tenant_id,
+            func.lower(CompanyEvent.event_type) == value.lower(),
+        )
+        .first()
+    )
+    return existing[0] if existing else value
+
+
 def create_event(db: Session, payload: EventCreate, tenant_id: str) -> CompanyEvent:
     course = _get_or_create_event_course(db, tenant_id, payload.course)
     event = CompanyEvent(
@@ -412,7 +428,7 @@ def create_event(db: Session, payload: EventCreate, tenant_id: str) -> CompanyEv
         title=payload.title,
         event_date=payload.event_date,
         event_end_date=payload.event_end_date,
-        event_type=payload.event_type,
+        event_type=_canonical_event_type(db, tenant_id, payload.event_type),
         course=course.name,
         description=payload.description,
         location=payload.location,
@@ -444,6 +460,8 @@ def update_event(
     if event_date is None or event_end_date is None:
         raise ValueError("event_date e event_end_date não podem ser nulos.")
     validate_event_period(event_date, event_end_date)
+    if changes.get("event_type") is not None:
+        changes["event_type"] = _canonical_event_type(db, tenant_id, changes["event_type"])
     if changes.get("course") is not None:
         changes["course"] = _get_or_create_event_course(
             db,

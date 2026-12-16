@@ -135,6 +135,17 @@ describe("EventsManager", () => {
     });
   });
 
+  it("limita a descrição a 5.000 caracteres e mostra o contador", async () => {
+    render(<EventsManager />);
+    await screen.findByText("Nenhum evento encontrado.");
+    fireEvent.click(screen.getByRole("button", { name: /Novo evento/i }));
+    const description = screen.getByLabelText("Descrição");
+    expect(description).toHaveAttribute("maxLength", "5000");
+    expect(screen.getByText("0/5.000 caracteres")).toBeInTheDocument();
+    fireEvent.change(description, { target: { value: "a".repeat(3052) } });
+    expect(screen.getByText("3.052/5.000 caracteres")).toBeInTheDocument();
+  });
+
   it("rejeita URL de imagem sem https e link relacionado inválido", async () => {
     render(<EventsManager />);
     await screen.findByText("Nenhum evento encontrado.");
@@ -190,6 +201,76 @@ describe("EventsManager", () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
     expect(mocks.create.mock.calls[0][0]).toMatchObject({ course: "Medicina" });
   });
+
+  it("aceita um tipo digitado livremente e envia o código quando é um tipo padrão", async () => {
+    render(<EventsManager />);
+    await screen.findByText("Nenhum evento encontrado.");
+    fillRequiredForm();
+
+    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "  Bolsa de estudos " } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({ event_type: "Bolsa de estudos" });
+
+    fireEvent.click(screen.getByRole("button", { name: /Novo evento/i }));
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Semana Acadêmica" } });
+    fireEvent.change(screen.getByLabelText("Local"), { target: { value: "Auditório Central" } });
+    fireEvent.click(screen.getByRole("button", { name: /Selecione o período/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar intervalo de teste" }));
+    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "workshop" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    expect(mocks.create.mock.calls[1][0]).toMatchObject({ event_type: "workshop" });
+  });
+
+  it("cria um tipo novo, sugere na lista e seleciona no formulário", async () => {
+    mocks.list.mockResolvedValue([{ ...createdEvent, event_type: "Hackathon" }]);
+    render(<EventsManager />);
+    await screen.findByRole("article", { name: createdEvent.title });
+    fillRequiredForm();
+
+    const options = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Mostrar tipos" }));
+      const names = screen.getAllByRole("option").map((option) => option.textContent);
+      fireEvent.click(screen.getByRole("button", { name: "Mostrar tipos" }));
+      return names;
+    };
+    expect(options()).toEqual(expect.arrayContaining(["Palestra", "Outro", "Hackathon"]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Criar tipo" }));
+    fireEvent.change(screen.getByLabelText("Nome do novo tipo"), { target: { value: "Bolsa de estudos" } });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
+
+    expect(screen.getByLabelText("Tipo")).toHaveValue("Bolsa de estudos");
+    expect(options()).toContain("Bolsa de estudos");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({ event_type: "Bolsa de estudos" });
+  });
+
+  it("filtra a lista de tipos ao digitar e escolhe pelo teclado", async () => {
+    render(<EventsManager />);
+    await screen.findByText("Nenhum evento encontrado.");
+    fillRequiredForm();
+    const input = screen.getByRole("combobox", { name: "Tipo" });
+    fireEvent.change(input, { target: { value: "ão" } });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Promoção", "Reunião"]);
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input).toHaveValue("Reunião");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("não salva com o tipo vazio", async () => {
+    render(<EventsManager />);
+    await screen.findByText("Nenhum evento encontrado.");
+    fillRequiredForm();
+    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: " " } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(mocks.toastError).toHaveBeenCalledWith("Informe o tipo do evento com pelo menos 2 caracteres.");
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
   it("filtra os quatro campos sem capitalização e conserva ordenação por data e título", async () => {
     mocks.list.mockResolvedValue([
       { ...createdEvent, id: "late", title: "Zeta", event_date: "2099-09-01" },
@@ -216,7 +297,7 @@ describe("EventsManager", () => {
     fireEvent.click(screen.getByRole("button", { name: `Editar ${createdEvent.title}` }));
     expect(screen.getByLabelText("Título")).toHaveValue(createdEvent.title);
     expect(screen.getByRole("button", { name: /Período: 15\/08\/2099 – 17\/08\/2099/ })).toBeInTheDocument();
-    expect(screen.getByLabelText("Tipo")).toHaveTextContent("Outro");
+    expect(screen.getByLabelText("Tipo")).toHaveValue("Outro");
     expect(screen.getByLabelText("Curso relacionado")).toHaveTextContent("Geral");
     expect(screen.getByLabelText("Local")).toHaveValue(createdEvent.location);
     expect(screen.getByLabelText("URL da imagem de capa")).toHaveValue(createdEvent.image_url);

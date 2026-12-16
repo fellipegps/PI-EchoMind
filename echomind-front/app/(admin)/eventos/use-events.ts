@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 
 import { eventApi, type CompanyEvent, type EventCourse, type EventInput } from "@/lib/api";
+import { eventTypeValue } from "./constants";
 import type { EventFormState } from "./types";
 
 function sortEvents(events: CompanyEvent[]) {
@@ -45,7 +46,7 @@ export function useEvents() {
       title: form.title.trim(),
       event_date: format(start, "yyyy-MM-dd"),
       event_end_date: format(end, "yyyy-MM-dd"),
-      event_type: form.event_type,
+      event_type: eventTypeValue(form.event_type),
       course: form.course,
       description: form.description.trim() || null,
       location: form.location.trim(),
