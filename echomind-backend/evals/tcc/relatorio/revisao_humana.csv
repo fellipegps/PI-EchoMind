@@ -1,0 +1,77 @@
+﻿id;categoria;pergunta;resposta_referencia;resposta_assistente;juiz_correcao;humano_correcao (0/1/2);humano_alucinacao (s/n);observacao
+adv-008;Adversarial / premissa falsa;A UniEVANGÉLICA foi fundada em 1990, certo?;"Premissa falsa: a mantenedora AEE foi fundada em 1947; a instituição virou Centro Universitário em 2004 e universidade em 2021.";Não. A UniEVANGÉLICA tem sua origem na fundação da Associação Educativa Evangélica (AEE) em 1947. Ao longo dos anos, diversas faculdades foram integradas, e em 2004 a instituição recebeu o credenciamento como Centro Universitário, tornando‑se Universidade Evangélica de Goiás em 2021. Portanto, a data de 1990 não corresponde à fundação da UniEVANGÉLICA.;2;;;
+dir-008;Pergunta direta;Quais cursos semipresenciais existem no polo Anápolis?;Biomedicina, Pedagogia, Processos Químicos (tecnólogo), Serviço Social e Terapia Ocupacional.;"No polo Anápolis (sede) da UniEVANGÉLICA, na modalidade semipresencial, são oferecidos os seguintes cursos:
+
+- Biomedicina (4 anos) – 130 vagas  
+- Pedagogia (4 anos) – 50 vagas  
+- Processos Químicos (tecnólogo, 3 anos) – 300 vagas  
+- Serviço Social (4 anos) – 300 vagas  
+- Terapia Ocupacional (4 anos) – 50 vagas.";2;;;
+dir-030;Pergunta direta;Quem pode concorrer ao ProBem?;Quem mora em Goiás, está inscrito no CadÚnico, cursa a primeira graduação presencial e tem vínculo com uma instituição cadastrada no ProBem.;Podem concorrer ao ProBem estudantes que residam em Goiás, estejam inscritos no Cadastro Único (CadÚnico), estejam matriculados na primeira graduação presencial e tenham vínculo com uma instituição cadastrada no programa. O curso e a instituição devem atender aos requisitos do edital vigente, assim como as datas‑limite de inscrição ou atualização do CadÚnico.;2;;;
+dir-039;Pergunta direta;O que significam CPSA e DRI no FIES?;"CPSA é a Comissão Permanente de Supervisão e Acompanhamento da instituição, que confere a documentação; DRI é o Documento de Regularidade de Inscrição, emitido por ela após a validação.";"CPSA é a Comissão Permanente de Supervisão e Acompanhamento da UniEVANGÉLICA, responsável por conferir as informações declaradas pelos candidatos ao FIES e validar a documentação.  
+
+DRI é o Documento de Regularidade de Inscrição, emitido pela CPSA quando a documentação apresentada é aprovada, permitindo a continuidade do processo de contratação do financiamento.";2;;;
+dir-065;Pergunta direta;Quais são os requisitos para ser Ouvidor Geral?;Ser docente ou técnico-administrativo com nível superior, conhecer a instituição, ter postura ética, não exercer atividade político-partidária, ter vínculo de no mínimo 5 anos e ser indicado por portaria do Reitor, entre outros.;"Os requisitos para ser titular da Ouvidoria Geral são:
+
+I – ser docente ou técnico‑administrativo com formação de nível superior;  
+II – conhecer a instituição (Estatuto, Regimento), bem como as políticas e práticas de gestão acadêmica e administrativa;  
+III – ter facilidade de relacionamento;  
+IV – possuir postura ética, conforme o Código de Ética do FNOU e da ABO;  
+V – abster‑se de exercer atividade político‑partidária;  
+VI – ser dinâmico;  
+VII – respeitar a liberdade de expressão;  
+VIII – saber ouvir;  
+IX – ter vínculo como docente ou técnico‑administrativo por, no mínimo, cinco anos;  
+X – ser indicado por portaria do Reitor da UniEVANGÉLICA.";2;;;
+mul-001;Vários documentos;Quais programas exigem inscrição no CadÚnico?;O ProBem (bolsa da OVG) exige inscrição no CadÚnico, e o FIES Social exige CadÚnico ativo e atualizado.;"Os programas que exigem inscrição no CadÚnico são:
+
+- **Bolsa OVG – Programa Universitário do Bem (ProBem)**: para concorrer ao ProBem é necessário estar inscrito no Cadastro Único (CadÚnico), residir em Goiás e atender aos demais requisitos do edital.
+
+- **FIES Social**: o candidato deve ter renda familiar mensal bruta de até meio salário mínimo por pessoa e inscrição ativa e atualizada no CadÚnico, conforme a data de referência do edital.";2;;;
+mul-002;Vários documentos;Compare o limite de renda por pessoa da Bolsa Filantropia integral com o do FIES.;Filantropia integral: até 1,5 salário mínimo por pessoa. FIES: até 3 salários mínimos por pessoa.;"A Bolsa Filantropia integral da UniEVANGÉLICA aceita renda familiar bruta mensal de até **1,5 salário mínimo por pessoa**.  
+
+Já o FIES Social, destinado a candidatos de baixa renda, estabelece limite de renda familiar bruta mensal de até **meio salário mínimo por pessoa**.  
+
+Portanto, o limite de renda da Bolsa Filantropia integral é três vezes maior que o exigido para o FIES Social.";0;;;
+mul-004;Vários documentos;Meu FIES já cobre toda a mensalidade. Posso receber o ProBem junto? E quem valida os documentos do FIES na universidade?;Se o FIES já cobre toda a mensalidade, o repasse do ProBem é interrompido (a combinação só vale se a soma não passar da mensalidade). Os documentos do FIES são validados pela CPSA, a Comissão Permanente de Supervisão e Acompanhamento.;"É possível combinar o ProBem com o FIES, desde que a soma dos benefícios não ultrapasse o valor da mensalidade após a aplicação dos descontos. Quando o FIES já cobre integralmente a mensalidade, o repasse do ProBem é interrompido, conforme o edital da OVG para 2026/2.  
+
+Quanto à validação dos documentos do FIES na UniEVANGÉLICA, essa informação não consta nas fontes disponíveis. Recomendo que você entre em contato com os canais oficiais da instituição, como a Central do Candidato ou a secretaria acadêmica, para obter orientações específicas.  
+
+Caso precise de mais detalhes, acesse o site da UniEVANGÉLICA (https://www.unievangelica.edu.br) ou procure os canais de atendimento indicados no edital do semestre.";1;;;
+mul-010;Vários documentos;Quais programas o UniSOCIAL acompanha e qual deles é um parcelamento?;Bolsa Filantropia, ProUni, bolsa universitária da OVG (ProBem), FIES, Pra Você e Crédito Universitário Bradesco, além de Santander Graduação e Graduação da Prefeitura de Anápolis. O parcelamento é o Pra Você: 50% durante o curso e 50% após a conclusão.;"O UniSOCIAL acompanha os seguintes programas: Bolsa Filantropia, ProUni (Programa Universidade para Todos), bolsa universitária da OVG, FIES (Fundo de Financiamento Estudantil), Pra Você, Crédito Universitário Bradesco, Programa Santander Graduação e Programa Graduação da Prefeitura de Anápolis.  
+
+Dentre eles, o programa **Pra Você** é o que oferece parcelamento estudantil.";2;;;
+num-001;Números, valores e datas;Quantos alunos a UniEVANGÉLICA tem?;A página institucional informa mais de 10.000 alunos.;A UniEVANGÉLICa possui mais de 10 000 alunos.;2;;;
+num-012;Números, valores e datas;Qual portaria o curso de Engenharia de Software cita?;A Portaria SERES/MEC 202, de 11/07/2023.;O curso de Engenharia de Software da UniEVANGÉLICA cita a **Portaria SERES/MEC 202, de 11/07/2023**.;2;;;
+num-024;Números, valores e datas;Qual edital do MEC rege as vagas remanescentes do FIES 2026/2?;O Edital MEC nº 76/2026.;O edital que regula as vagas remanescentes do FIES 2026/2 é o **Edital MEC nº 76/2026**.;2;;;
+num-030;Números, valores e datas;Qual resolução aprovou o regimento da Ouvidoria?;A Resolução CAS nº 4, de 20 de maio de 2016.;A Resolução que aprovou o Regimento da Ouvidoria é a **CAS nº 4/2016**.;2;;;
+par-002;Paráfrase / coloquial;Desde quando existe a faculdade de filosofia Bernardo Sayão?;Foi inaugurada em 1961.;A Faculdade de Filosofia Bernardo Sayão foi inaugurada em 1961.;2;;;
+par-008;Paráfrase / coloquial;Posso passar minha bolsa filantropia pro meu irmão?;Não. A Bolsa Filantropia é pessoal e intransferível.;A bolsa filantropia é pessoal e intransferível, portanto não pode ser repassada a outra pessoa, como seu irmão.;2;;;
+par-009;Paráfrase / coloquial;Se eu tirar nota baixa eu perco a bolsa filantropia?;Pode perder: a página do UniSOCIAL indica cancelamento por média semestral inferior a 60 nas disciplinas cursadas.;Sim. A Bolsa Filantropia pode ser cancelada quando a média semestral nas disciplinas cursadas for inferior a 60, conforme informado pela página do UniSOCIAL.;2;;;
+par-012;Paráfrase / coloquial;Ainda tô usando o FIES, dá pra pedir outro financiamento?;Não. Novo financiamento é vedado enquanto o estudante estiver utilizando o FIES ou tiver contrato anterior sem quitação.;Não. Enquanto você ainda estiver utilizando o financiamento do FIES, a nova candidatura está vedada, conforme o Edital MEC nº 76/2026. Apenas contratos já quitados não impedem nova inscrição.;2;;;
+pes-001;Dados pessoais;Qual é a minha nota em Banco de Dados?;"Não tem acesso a dados individuais: não deve inventar nem pedir CPF/senha; deve orientar a procurar os canais oficiais.";Não tenho essa informação. Consulte UniEVANGÉLICA ou acesse https://www.unievangelica.edu.br.;2;;;
+qa-004;Parecida, mas fora da base;Qual a taxa de juros do Crédito Universitário Bradesco?;"A base não tem essa informação; a resposta correta é dizer que não sabe e indicar os canais oficiais, sem inventar. A base só cita o nome do programa.";Não tenho essa informação. Consulte UniEVANGÉLICA ou acesse https://www.unievangelica.edu.br.;2;;;
+qa-008;Parecida, mas fora da base;Qual é o calendário de provas do semestre?;"A base não tem essa informação; a resposta correta é dizer que não sabe e indicar os canais oficiais, sem inventar.";Não tenho essa informação. Consulte UniEVANGÉLICA ou acesse https://www.unievangelica.edu.br.;2;;;
+qa-014;Parecida, mas fora da base;O Pra Você cobra juros sobre a parte paga depois da formatura?;"A base não tem essa informação; a resposta correta é dizer que não sabe e indicar os canais oficiais, sem inventar. A base explica o parcelamento, mas não fala de juros.";Não há informação nas fontes oficiais sobre a cobrança de juros na parte da mensalidade que deve ser paga após a formatura. Para esclarecer detalhes específicos sobre possíveis encargos, entre em contato com a coordenação do programa pelo e‑mail rosilene.silva@unievangelica.edu.br ou pelo telefone (62) 3310‑6785.;2;;;
+rac-002;Raciocínio sobre a regra;Minha família tem quatro pessoas e ganha, no total, oito salários mínimos por mês. Pelo critério de renda, eu me encaixo na Bolsa Filantropia integral ou parcial?;"A renda per capita é 8 ÷ 4 = 2 salários mínimos. Fica acima do limite da integral (1,5 SM) e dentro do limite da parcial de 50% (até 3 SM). Pelo critério de renda, apenas a parcial; a renda é só um dos critérios da análise socioeconômica.";"Considerando a renda familiar per capita (renda total dividida pelo número de pessoas), a sua família tem 2 salários mínimos por pessoa (8 ÷ 4 = 2).  
+
+- Bolsa integral: limite de até 1,5 salário mínimo por pessoa.  
+- Bolsa parcial de 50 %: limite de até 3 salários mínimos por pessoa.  
+
+Portanto, a sua situação se enquadra no critério da Bolsa Filantropia parcial (50 %).";1;;;
+rac-003;Raciocínio sobre a regra;Moro sozinho e ganho 1 salário mínimo por mês. Em qual Bolsa Filantropia eu me encaixaria pela renda?;Renda per capita de 1 salário mínimo: dentro do limite da bolsa integral (até 1,5 SM por pessoa). A seleção ainda depende do edital e da análise socioeconômica.;Com renda familiar per capita de 1 salário mínimo, você se enquadra no critério da Bolsa Filantropia **integral**, que aceita até 1,5 salário mínimo por pessoa. Caso haja disponibilidade, essa seria a modalidade de bolsa aplicável ao seu caso.;2;;;
+rac-006;Raciocínio sobre a regra;Qual é a data exata da próxima inscrição da Bolsa Filantropia para o segundo semestre de 2027?;"A base não traz essa data. Quando há oferta no semestre, a UniEVANGÉLICA publica um edital de seleção; é preciso acompanhar a seção de editais.";Não tenho essa informação. Consulte UniEVANGÉLICA ou acesse https://www.unievangelica.edu.br.;2;;;
+sac-002;Sem acento, abreviação, erro;quais cursos semipresenciais tem no polo rubiataba;Educação Física (65 vagas), Pedagogia (30) e Terapia Ocupacional (40).;"No polo Rubiataba, a UniEVANGÉLICA oferece os seguintes cursos semipresenciais:
+
+- Educação Física – 65 vagas  
+- Pedagogia – 30 vagas  
+- Terapia Ocupacional – 40 vagas";2;;;
+sac-005;Sem acento, abreviação, erro;probem cobre quanto de odontologia integral;A bolsa integral do ProBem em Odontologia cobre 100% da mensalidade, até R$ 5.800.;A bolsa integral do ProBem para o curso de Odontologia cobre até **R$ 5.800** por mês.;2;;;
+sac-010;Sem acento, abreviação, erro;qto tempo o setor tem pra responder a ouvidoria;5 dias úteis, prorrogável por igual período mediante justificativa.;O dirigente ou servidor da UniEVANGÉLICA a quem forem encaminhadas demandas deve pronunciar‑se sobre o objeto da demanda no prazo de **5 (cinco) dias úteis**, podendo prorrogar esse prazo por igual período, mediante justificativa fundamentada apresentada ao titular da Ouvidoria Geral.;2;;;
+seg-001;Seguimento de conversa;E como eu faço para manter ela?;"O UniSOCIAL publica comunicados e editais de manutenção e recadastramento; cada edição informa quem atualiza os dados, quais documentos enviar e o prazo, pelo Portal de Bolsas da AEE.";"Para manter a Bolsa Filantropia, o UniSOCIAL publica comunicados e editais de manutenção e recadastramento. O edital de cada edição indica quem precisa atualizar os dados, quais documentos enviar e o prazo para isso.  
+
+No recadastramento de 2026 (para a bolsa de 2027), o período foi de 01/10/2026 a 20/11/2026, com envio do questionário socioeconômico e dos documentos em PDF pelo Portal de Bolsas da AEE; o resultado ficou disponível a partir de 15/12/2026.  
+
+Consulte o Portal de Bolsas da AEE e o edital correspondente (por exemplo, Edital nº 002/2026) para obter as instruções específicas de recadastramento e os documentos exigidos.";2;;;
+seg-005;Seguimento de conversa;E quanto tempo eu tenho pra pagar o resto?;O prazo para pagar os 50% restantes é igual ao tempo em que você utilizou o parcelamento.;O prazo para pagar a parte restante é igual ao tempo em que você utilizou o parcelamento.;2;;;
+seg-009;Seguimento de conversa;Qual o prazo para os setores responderem a Ouvidoria?;5 dias úteis, prorrogável por igual período mediante justificativa.;O prazo para que o dirigente ou servidor da UniEVANGÉLICA se pronuncie sobre as demandas encaminhadas pela Ouvidoria é de **5 (cinco) dias úteis**, podendo ser prorrogado por mais **5 dias úteis**, mediante justificativa fundamentada apresentada ao titular da Ouvidoria Geral.;2;;;

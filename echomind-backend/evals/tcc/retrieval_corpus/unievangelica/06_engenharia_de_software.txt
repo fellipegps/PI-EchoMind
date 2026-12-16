@@ -1,0 +1,79 @@
+### Engenharia de Software: informações gerais
+ID: UE-06-057
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+O curso de Engenharia de Software da UniEVANGÉLICA é um bacharelado presencial, noturno, de 4 anos, no campus Anápolis. A página do curso cita a Portaria SERES/MEC 202, de 11/07/2023. A coordenação informada na página é de Joaquim Orlando Parada (joaquim.parada@unievangelica.edu.br).
+
+### Engenharia de Software: metodologia, fábrica de software e atuação
+ID: UE-06-058
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+A formação usa aprendizagem baseada em projetos, com projetos transdisciplinares e incrementais a cada semestre, e o aluno escolhe o tema. Desde o 1º período pode participar da Fábrica de Tecnologias Turing (FTT), a fábrica de software escola, integrando squads com métodos ágeis para instituições parceiras. Atuação citada: desenvolvedor front-end, back-end ou full stack, engenheiro de dados, gestor de projetos de TI, arquiteto de software, pesquisador em IA e automação, empreendedor.
+
+### Engenharia de Software: disciplinas do 1º período
+ID: UE-06-059
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+Matriz curricular de Engenharia de Software da UniEVANGÉLICA, 1º período: Cidadania, Ética e Espiritualidade (40h); Leitura e Interpretação de Texto, on-line (60h); Arquitetura e Organização de Computadores (80h); Requisitos e Métricas de Software (40h); Sociedade em Rede (40h); Engenharia de Software (80h).
+
+### Engenharia de Software: disciplinas do 2º período
+ID: UE-06-060
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+Matriz curricular de Engenharia de Software da UniEVANGÉLICA, 2º período: Limite e Derivada de uma Variável (80h); Algoritmos e Programação (80h); Sistemas Operacionais (80h); Design de Interface e Experiência de Usuário (40h); Inovação em TI (60h); Metodologia do Trabalho Científico, on-line (60h).
+
+### Engenharia de Software: disciplinas do 3º período
+ID: UE-06-061
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+Matriz curricular de Engenharia de Software da UniEVANGÉLICA, 3º período: Laboratório de Programação (80h); Redes de Computadores (60h); Gerenciamento de Processos em TI (80h); Banco de Dados (80h); Inglês Instrumental para Computação (80h); Fundamentos Socioantropológicos (60h).
+
+### Engenharia de Software: disciplinas do 4º período
+ID: UE-06-062
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+Matriz curricular de Engenharia de Software da UniEVANGÉLICA, 4º período: Estruturas de Dados (80h); Sistemas Distribuídos (80h); Gestão Ágil de Projetos (60h); Programação Orientada a Objetos (80h); Desenvolvimento Web Front-End (60h); Desenvolvimento Social e Sustentabilidade (60h).
+
+### Engenharia de Software: disciplinas do 5º período
+ID: UE-06-063
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+Matriz curricular de Engenharia de Software da UniEVANGÉLICA, 5º período: Árvores e Grafos (80h); Desenvolvimento de API Back-End (80h); Pesquisa Operacional e Otimização (80h); Processamento Digital (60h); Optativa (60h).
+
+### Engenharia de Software: disciplinas do 6º período
+ID: UE-06-064
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+Matriz curricular de Engenharia de Software da UniEVANGÉLICA, 6º período: Integração Contínua de Software (80h); Probabilidade e Estatística (80h); Machine Learning (60h); Qualidade de Software (80h); Ética e Legislação em TI (80h).
+
+### Engenharia de Software: disciplinas do 7º período
+ID: UE-06-065
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+Matriz curricular de Engenharia de Software da UniEVANGÉLICA, 7º período: Desenvolvimento Mobile (80h); Verificação e Validação de Software (80h); Data Science (80h); Processamento de Linguagem Natural (80h); Inteligência Artificial (60h).
+
+### Engenharia de Software: disciplinas do 8º período
+ID: UE-06-066
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao/presencial-engenharia-de-software-campus-anapolis
+Consultado em: 2026-12-14
+
+Matriz curricular de Engenharia de Software da UniEVANGÉLICA, 8º período: Segurança da Informação (80h); Arquitetura de Software (80h); Internet das Coisas (60h); Fábrica de Software (80h).

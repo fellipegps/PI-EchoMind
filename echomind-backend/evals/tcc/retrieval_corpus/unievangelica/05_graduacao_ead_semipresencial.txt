@@ -1,0 +1,79 @@
+### Cursos EaD da UniEVANGÉLICA
+ID: UE-05-047
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao?modalidade%5B%5D=ead
+Consultado em: 2026-12-14
+
+Cursos listados com o filtro EaD: Administração, Ciências Contábeis, Jornalismo, Teologia (bacharelados); Análise e Desenvolvimento de Sistemas, Design de Interiores, Gestão Comercial, Gestão de Recursos Humanos, Gestão Financeira, Gestão Pública, Logística, Marketing, Processos Gerenciais (tecnólogos); Teologia com ênfase em Modelo Celular e Crescimento de Igrejas; Teologia com ênfase em Teologia, Doutrinas e Práticas Batistas (Brasília). A página conta 16 itens porque Análise e Desenvolvimento de Sistemas aparece duas vezes.
+
+### Análise e Desenvolvimento de Sistemas EaD
+ID: UE-05-048
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://www4.unievangelica.edu.br/graduacao?modalidade%5B%5D=ead
+Consultado em: 2026-12-14
+
+Análise e Desenvolvimento de Sistemas (tecnólogo, EaD) é ofertado pela UniEVANGÉLICA em polos como Anápolis, Ceres, Palmas, Aparecida de Goiânia, Brasília, Goianésia, Goiânia, Jaraguá, Raízes, Rubiataba e Senador Canedo.
+
+### Cursos semipresenciais no polo Anápolis (sede)
+ID: UE-05-049
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://vestibular.unievangelica.edu.br/cms/uploads/Edital_08_2026_CTS_PS_2026_2_Uni_EVANGELICA_1772094684.pdf
+Consultado em: 2026-12-14
+
+Vestibular 2026.2 da UniEVANGÉLICA, modalidade semipresencial, polo Anápolis (sede). Cursos e vagas: Biomedicina (130 vagas, 4 anos), Pedagogia (50, 4 anos), Processos Químicos (tecnólogo, 300, 3 anos), Serviço Social (300, 4 anos), Terapia Ocupacional (50, 4 anos).
+
+### Cursos semipresenciais no polo Aparecida de Goiânia
+ID: UE-05-050
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://vestibular.unievangelica.edu.br/cms/uploads/Edital_08_2026_CTS_PS_2026_2_Uni_EVANGELICA_1772094684.pdf
+Consultado em: 2026-12-14
+
+Vestibular 2026.2 da UniEVANGÉLICA, modalidade semipresencial, polo Aparecida de Goiânia. Cursos e vagas: Biomedicina (60), Engenharia de Software (70), Pedagogia (40), Terapia Ocupacional (50).
+
+### Cursos semipresenciais no polo Ceres
+ID: UE-05-051
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://vestibular.unievangelica.edu.br/cms/uploads/Edital_08_2026_CTS_PS_2026_2_Uni_EVANGELICA_1772094684.pdf
+Consultado em: 2026-12-14
+
+Vestibular 2026.2 da UniEVANGÉLICA, modalidade semipresencial, polo Ceres. Cursos e vagas: Educação Física (70), Engenharia de Software (70), Terapia Ocupacional (50).
+
+### Cursos semipresenciais no polo Goiânia (Convenção Batista Goiana)
+ID: UE-05-052
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://vestibular.unievangelica.edu.br/cms/uploads/Edital_08_2026_CTS_PS_2026_2_Uni_EVANGELICA_1772094684.pdf
+Consultado em: 2026-12-14
+
+Vestibular 2026.2 da UniEVANGÉLICA, modalidade semipresencial, polo Goiânia (Convenção Batista Goiana). Cursos e vagas: Engenharia de Software (70), Pedagogia (30), Terapia Ocupacional (50).
+
+### Cursos semipresenciais no polo Jaraguá
+ID: UE-05-053
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://vestibular.unievangelica.edu.br/cms/uploads/Edital_08_2026_CTS_PS_2026_2_Uni_EVANGELICA_1772094684.pdf
+Consultado em: 2026-12-14
+
+Vestibular 2026.2 da UniEVANGÉLICA, modalidade semipresencial, polo Jaraguá. Cursos e vagas: Educação Física (70), Engenharia de Software (70), Pedagogia (30), Terapia Ocupacional (40).
+
+### Cursos semipresenciais no polo Palmas
+ID: UE-05-054
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://vestibular.unievangelica.edu.br/cms/uploads/Edital_08_2026_CTS_PS_2026_2_Uni_EVANGELICA_1772094684.pdf
+Consultado em: 2026-12-14
+
+Vestibular 2026.2 da UniEVANGÉLICA, modalidade semipresencial, polo Palmas. Cursos e vagas: Pedagogia (30).
+
+### Cursos semipresenciais no polo Rubiataba
+ID: UE-05-055
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://vestibular.unievangelica.edu.br/cms/uploads/Edital_08_2026_CTS_PS_2026_2_Uni_EVANGELICA_1772094684.pdf
+Consultado em: 2026-12-14
+
+Vestibular 2026.2 da UniEVANGÉLICA, modalidade semipresencial, polo Rubiataba. Cursos e vagas: Educação Física (65), Pedagogia (30), Terapia Ocupacional (40).
+
+### Cursos semipresenciais no polo Senador Canedo
+ID: UE-05-056
+Instituição: UniEVANGÉLICA (Universidade Evangélica de Goiás)
+Fonte: https://vestibular.unievangelica.edu.br/cms/uploads/Edital_08_2026_CTS_PS_2026_2_Uni_EVANGELICA_1772094684.pdf
+Consultado em: 2026-12-14
+
+Vestibular 2026.2 da UniEVANGÉLICA, modalidade semipresencial, polo Senador Canedo. Cursos e vagas: Pedagogia (30).
