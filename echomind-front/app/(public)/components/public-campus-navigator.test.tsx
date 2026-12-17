@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlaceType, PublicGeoCampus } from "@/lib/geocampus-api";
 
-const mocks = vi.hoisted(() => ({ publicMap: vi.fn(), push: vi.fn() }));
+const mocks = vi.hoisted(() => ({ publicMap: vi.fn(), push: vi.fn(), mobile: vi.fn() }));
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: mocks.mobile }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock("@/lib/geocampus-api", async (original) => ({
@@ -45,6 +46,7 @@ describe("Guia visual público", () => {
   let directoryTarget: HTMLElement;
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.mobile.mockReturnValue(false);
     mocks.publicMap.mockResolvedValue(campusData);
     directoryTarget = document.createElement("div");
     document.body.append(directoryTarget);
@@ -87,6 +89,29 @@ describe("Guia visual público", () => {
     expect(screen.getByText("1 destino")).toBeVisible();
     expect(screen.getAllByRole("link", { name: /^Ver ficha de / })).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Ver ficha de Bloco A" })).toBeVisible();
+  });
+
+  it("no celular inicia no Bloco A e acompanha a busca sem abrir uma ficha", async () => {
+    mocks.mobile.mockReturnValue(true);
+    const campus = { ...campusData.campuses[0], model_key: "anapolis" };
+    const data = { campuses: [campus], buildings: [], spaces: [], landmarks: [] };
+    render(<PublicCampusNavigator directoryTarget={directoryTarget} publicSlug="portal" map={{ slug: "portal", data }} />);
+    expect(screen.getByRole("button", { name: "Bloco A" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/Laboratório 12/)).toBeVisible();
+    const input = screen.getByRole("searchbox", { name: "Buscar no campus" });
+    await userEvent.type(input, "B1");
+    expect(screen.getByRole("button", { name: "Bloco B1" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText(/Laboratório 12/)).not.toBeInTheDocument();
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
+
+  it("no celular escolhe o primeiro bloco disponível e usa os espaços publicados", () => {
+    mocks.mobile.mockReturnValue(true);
+    const data = { ...campusData, campuses: [campusData.campuses[0]],
+      buildings: [{ ...campusData.buildings[0], name: "Bloco Norte" }] };
+    render(<PublicCampusNavigator directoryTarget={directoryTarget} publicSlug="portal" map={{ slug: "portal", data }} />);
+    expect(screen.getByRole("button", { name: "Bloco Norte" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("link", { name: /Laboratório de Química/ })).toHaveAttribute("href", "/p/portal/locais/space/lab-code");
   });
 
   it("não mostra a maquete de Anápolis sem model_key, mesmo com nome e coordenadas da UniEVANGÉLICA", async () => {

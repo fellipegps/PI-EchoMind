@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookOpen, Building2, ChevronRight, MapPin, Trophy } from "lucide-react";
 
+import { useIsMobile } from "@/hooks/use-mobile";
 import { geoCampusApi, publicPlaceHref } from "@/lib/geocampus-api";
 import type { PublicGeoCampus } from "@/lib/geocampus-api";
 import { CampusMapView } from "./campus-map-view";
@@ -22,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { MapSelect, mapControlFocus } from "./public-map-controls";
+import { MobileCampusDestinations } from "./mobile-campus-destinations";
 import styles from "./public-campus-navigator.module.css";
 
 const destinationIcons = { book: BookOpen, sport: Trophy };
@@ -31,13 +33,15 @@ const MAP_ERROR = "Não foi possível carregar o mapa do campus agora. Tente nov
 /** Mapa público já carregado pelo portal; `data` nulo indica falha na consulta. */
 export type PublicMapResult = { slug: string; data: PublicGeoCampus | null };
 
-export function PublicCampusNavigator({ publicSlug, directoryTarget, map }: {
+export function PublicCampusNavigator({ publicSlug, directoryTarget, map, preview = false }: {
   publicSlug: string;
   directoryTarget: HTMLElement | null;
+  preview?: boolean;
   /** Quando informado, o portal controla a consulta; `null` enquanto carrega. */
   map?: PublicMapResult | null;
 }) {
   const router = useRouter();
+  const mobile = useIsMobile() && !preview;
   const [data, setData] = useState<PublicGeoCampus | null>(null);
   const [loadedSlug, setLoadedSlug] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -161,17 +165,17 @@ export function PublicCampusNavigator({ publicSlug, directoryTarget, map }: {
   </Card>;
 
   const directory = (
-      <aside className={styles.directory} aria-label="Destinos do campus">
+      <aside className={cn(styles.directory, mobile && styles.mobileDirectory)} aria-label="Destinos do campus">
         <div className={styles.searchPanel}>
-          <p className={styles.campusName}>{campus.name}</p>
-          {!showAnapolisModel && <h3 className="text-base font-semibold">Reconheça os locais do campus</h3>}
+          {!mobile && <p className={styles.campusName}>{campus.name}</p>}
+          {!mobile && !showAnapolisModel && <h3 className="text-base font-semibold">Reconheça os locais do campus</h3>}
           {campuses.length > 1 && <label className="grid min-w-0 gap-2 text-sm font-medium">
             <span>Campus</span>
             <MapSelect value={campus.id} onChange={(event) => { setCampusId(event.target.value); setSearch(""); setFocusRequest(null); }}>
               {campuses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </MapSelect>
           </label>}
-          <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+          <label className={cn(styles.searchLabel, "grid min-w-0 gap-1.5 text-sm font-semibold")}>
             <span>Buscar no campus</span>
             <Input type="search" className={cn(styles.searchInput, mapControlFocus)}
               value={search} onChange={(event) => setSearch(event.target.value)}
@@ -181,6 +185,11 @@ export function PublicCampusNavigator({ publicSlug, directoryTarget, map }: {
             {totalDestinations} {totalDestinations === 1 ? "destino" : "destinos"}
           </p>}
         </div>
+        {mobile && totalDestinations > 0 ? (
+          <MobileCampusDestinations key={instance} destinations={filteredDestinations} placeLinks={placeLinks}
+            places={mapPlaces} buildings={filteredBuildings} landmarks={filteredLandmarks}
+            onLocate={renderModel ? (id) => setFocusRequest({ id }) : undefined} />
+        ) : (
         <div id="campus-destinations" className={styles.destinations}>
           {filteredDestinations.map((destination) => {
             const Icon = destination.icon === "book" || destination.icon === "sport"
@@ -241,6 +250,7 @@ export function PublicCampusNavigator({ publicSlug, directoryTarget, map }: {
           </article>)}
           {totalDestinations === 0 && <p role="status" className="py-2 text-sm text-muted-foreground">{query ? "Nenhum local encontrado para essa busca." : "A instituição ainda não publicou locais neste campus."}</p>}
         </div>
+        )}
       </aside>
   );
 

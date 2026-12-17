@@ -107,7 +107,7 @@ describe("PublicPortal", () => {
       [{ role: "user", content: "Onde fica a biblioteca?" }, { role: "assistant", content: "No bloco B." }],
     );
   });
-  it("compartilha os atalhos recolhidos no chat e em Eventos, preservando o rascunho e o menu de Locais", async () => {
+  it("compartilha os atalhos recolhidos no chat, em Eventos e em Locais, preservando o rascunho", async () => {
     const user = userEvent.setup();
     render(<PublicPortal publicSlug="universidade" />);
     await screen.findByRole("heading", { name: "UniEVANGÉLICA" });
@@ -137,7 +137,8 @@ describe("PublicPortal", () => {
     expect(chat).toHaveAccessibleDescription("Nova conversa? O que vamos descobrir hoje?");
     expect(screen.getByRole("region", { name: "Próximos eventos" })).toBeInTheDocument();
     await user.click(nav.getByRole("button", { name: "Locais" }));
-    expect(nav.queryByRole("tooltip", { hidden: true })).toBeNull();
+    expect(nav.getAllByRole("tooltip", { hidden: true })).toHaveLength(3);
+    expect(nav.getByRole("button", { name: "Locais" })).toHaveAccessibleDescription("Mapa do campus Encontre blocos e salas.");
     await user.click(nav.getByRole("button", { name: "Chat" }));
     expect(nav.getAllByRole("tooltip", { hidden: true })).toHaveLength(3);
     expect(screen.getByRole("textbox", { name: "Digite sua pergunta" })).toHaveValue("Meu rascunho");
@@ -237,7 +238,7 @@ describe("PublicPortal", () => {
     expect(screen.getByRole("region", { name: "Navegação geográfica do campus" })).toHaveTextContent("universidade");
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     const navigation = screen.getByRole("navigation", { name: "Navegação principal" });
-    expect(within(navigation).getAllByRole("button").map(button => button.textContent?.trim())).toEqual(["Chat", "Eventos", "Locais"]);
+    expect(within(navigation).getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual(["Chat", "Eventos", "Locais"]);
     expect(screen.getByRole("button", { name: "Abrir menu" })).toHaveAttribute("aria-expanded", "false");
     expect(within(navigation).getByText("Locais")).toHaveClass("sr-only");
     // A aba Locais segue o tema escuro padrão das demais páginas do portal.
