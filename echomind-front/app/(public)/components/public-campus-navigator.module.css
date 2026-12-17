@@ -114,3 +114,77 @@
   .destinationIcon { width: 25px; height: 25px; border-radius: 6px; }
   .destinationIcon svg { width: 15px; height: 15px; }
 }
+
+.mobileDirectory .searchPanel {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-block: 0.625rem;
+}
+.mobileDirectory .searchPanel > label:not(.searchLabel) { grid-column: 1 / -1; }
+.mobileDirectory .searchLabel { display: contents; }
+.mobileDirectory .searchInput { grid-column: 1 / -1; border-radius: 0.625rem; }
+.mobileDirectory .count { grid-column: 2; grid-row: 1; }
+.mobileDirectory .searchPanel:has(select) .count { grid-row: 2; }
+
+.blockList {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  padding-bottom: max(0.5rem, var(--directory-peek, 10.5rem) - 10rem);
+}
+.blockList > * {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  scroll-snap-align: start;
+  min-height: 3.25rem;
+  max-width: 12rem;
+  padding: 0.375rem 0.75rem 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+}
+.blockList > :focus-visible { outline-offset: -3px; }
+.blockList [aria-pressed="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--background));
+  color: var(--primary);
+}
+.blockList .destinationIcon { flex: none; width: 2rem; height: 2rem; font-size: 0.875rem; }
+.blockList [aria-pressed="true"] .destinationIcon { color: var(--primary-foreground); background: var(--primary); }
+.blockList svg, .blockDetails svg { flex: none; width: 1.25rem; height: 1.25rem; }
+
+.blockDetails { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+.blockDetails > div, .blockDetails li a {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+.blockDetails h3 { margin-right: auto; font-weight: 600; }
+.blockDetails > div :is(a, button) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--primary);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.blockDetails li a {
+  justify-content: space-between;
+  min-height: 3rem;
+  border-top: 1px solid var(--border);
+  padding-block: 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.blockDetails li svg { color: var(--primary); }

@@ -87,3 +87,35 @@
     background: var(--muted-foreground);
   }
 }
+
+/* A busca fica à vista. Os detalhes do bloco continuam abaixo da dobra, no
+   mesmo fluxo de rolagem, para não redimensionar a maquete ao abrir a lista. */
+@media (width < 48rem) {
+  :global([data-preview="false"]) .mapContent {
+    --campus-heading: 2.75rem;
+    --directory-peek: calc(clamp(10.5rem, 18dvh, 11.75rem) + env(safe-area-inset-bottom));
+    --overlap: 10px;
+    --campus-map-height: max(17.5rem, 100dvh - var(--header-height) - var(--campus-heading) - var(--directory-peek) + var(--overlap));
+    overscroll-behavior-y: contain;
+
+    > header {
+      height: var(--campus-heading);
+      padding-block: 0;
+      column-gap: 0.5rem;
+    }
+    .institution { display: none; }
+    .mapPanel { isolation: isolate; }
+    .directoryPanel { margin-top: calc(-1 * var(--overlap)); }
+    .mapPanel :global(.tool-group svg), .mapPanel :global(.about-button svg) {
+      width: 1.5rem;
+      height: 1.5rem;
+    }
+    .mapPanel :global(.view-switch svg) { width: 1.3125rem; height: 1.3125rem; }
+    .mapPanel :global(.view-switch button) { padding-inline: 0.375rem; gap: 0.25rem; }
+    .mapPanel :global(.compass svg) { width: 1.75rem; height: 1.75rem; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      scroll-behavior: smooth;
+    }
+  }
+}

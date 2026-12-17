@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { CalendarRange, Map, MessagesSquare, Moon, Sun } from "lucide-react";
 import { EchoMindBrand } from "@/components/echomind-brand";
@@ -11,9 +11,21 @@ import styles from "./public-portal.module.css";
 import kiosk from "./public-chat.module.css";
 
 const NAV_ITEMS = [
-  { id: "chat", label: "Chat", icon: MessagesSquare, title: "Nova conversa?", hint: "O que vamos descobrir hoje?" },
-  { id: "eventos", label: "Eventos", icon: CalendarRange, title: "Próximos eventos", hint: "Confira a agenda do campus." },
-  { id: "locais", label: "Locais", icon: Map, title: "Mapa do campus", hint: "Encontre blocos e salas." },
+  {
+    id: "chat", label: "Chat", icon: MessagesSquare,
+    title: "Nova conversa?", hint: "O que vamos descobrir hoje?",
+    mobileTitle: "Nova conversa?", mobileHint: "O que pretende descobrir hoje?",
+  },
+  {
+    id: "eventos", label: "Eventos", icon: CalendarRange,
+    title: "Próximos eventos", hint: "Confira a agenda do campus.",
+    mobileTitle: "Eventos do dia", mobileHint: "Não perca sua participação.",
+  },
+  {
+    id: "locais", label: "Locais", icon: Map,
+    title: "Mapa do campus", hint: "Encontre blocos e salas.",
+    mobileTitle: "Onde estou?", mobileHint: "Use o mapa para descobrir onde e como ir.",
+  },
 ] as const;
 
 export type PortalTabId = (typeof NAV_ITEMS)[number]["id"];
@@ -39,7 +51,7 @@ export function PortalShell({ activeTab, onTabChange, companyName, children, pub
   const isChat = activeTab === "chat";
   const Content = previewTheme ? "div" : "main";
   const isPlacesTab = activeTab === "locais";
-  const studentRail = !previewTheme && !isPlacesTab;
+  const studentRail = !previewTheme;
   const showShortcuts = studentRail && !menuOpen;
 
   useEffect(() => {
@@ -64,7 +76,17 @@ export function PortalShell({ activeTab, onTabChange, companyName, children, pub
   }
 
   const themeLabel = lightTheme ? "Ativar tema escuro" : "Ativar tema claro";
+  const toggleTheme = () => setLightTheme((light) => !light);
   const privacyLink = <Link href={privacyHref} className="underline underline-offset-4">Privacidade e contato sobre dados pessoais</Link>;
+
+  // Um gesto de rolagem começa como um toque. Só dispense o menu se o toque virar clique.
+  const closeOnContent = {
+    onPointerDown: (event: PointerEvent) => {
+      if (event.pointerType === "mouse") setMenuOpen(false);
+    },
+    onClickCapture: () => setMenuOpen(false),
+    onFocus: () => setMenuOpen(false),
+  };
 
   return (
     <div data-slot="portal-shell" className={cn(kiosk.shell, studentRail && kiosk.studentRail)} data-expanded={menuOpen}
@@ -85,11 +107,11 @@ export function PortalShell({ activeTab, onTabChange, companyName, children, pub
 
       <nav id="portal-navigation" aria-label="Navegação principal" className={kiosk.rail}>
         <div className={cn(kiosk.links, showShortcuts && kiosk.shortcuts)}>
-          {NAV_ITEMS.filter(({ id }) => !hiddenTabs?.includes(id)).map(({ id, label, icon: Icon, title, hint }) => (
+          {NAV_ITEMS.filter(({ id }) => !hiddenTabs?.includes(id)).map(({ id, label, icon: Icon, title, hint, mobileTitle, mobileHint }) => (
             <button key={id} type="button" className={kiosk.railButton}
               title={menuOpen || showShortcuts ? undefined : label}
-              aria-label={showShortcuts ? label : undefined}
-              aria-describedby={showShortcuts ? `shortcut-${id}` : undefined}
+              aria-label={label}
+              aria-describedby={showShortcuts || (menuOpen && !previewTheme) ? `shortcut-${id}` : undefined}
               aria-current={activeTab === id ? "page" : undefined}
               onClick={() => {
                 setMenuOpen(false);
@@ -97,6 +119,12 @@ export function PortalShell({ activeTab, onTabChange, companyName, children, pub
               }}>
               <Icon aria-hidden="true" />
               <span className={menuOpen ? kiosk.linkLabel : "sr-only"}>{label}</span>
+              {menuOpen && !previewTheme && (
+                <span id={`shortcut-${id}`} className={kiosk.mobileCaption}>
+                  <strong>{mobileTitle}</strong>
+                  <span>{mobileHint}</span>
+                </span>
+              )}
               {showShortcuts && (
                 <span id={`shortcut-${id}`} role="tooltip" className={kiosk.shortcutHint}>
                   <strong>{title}</strong>
@@ -108,10 +136,18 @@ export function PortalShell({ activeTab, onTabChange, companyName, children, pub
         </div>
       </nav>
 
+      {/* Com o menu aberto, Tab chega às ações antes de passar pelo tema. */}
+      {!previewTheme && (
+        <button type="button" className={kiosk.mobileTheme} role="switch" aria-label="Tema claro"
+          aria-checked={lightTheme} title={themeLabel} onClick={toggleTheme}>
+          {lightTheme ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+        </button>
+      )}
+
       {!previewTheme && menuOpen && (
         <footer className={kiosk.railFooter}>
           <button type="button" className={kiosk.themeToggle} aria-label={themeLabel} title={themeLabel}
-            onClick={() => setLightTheme((light) => !light)}>
+            onClick={toggleTheme}>
             {lightTheme ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
           </button>
           {isChat && privacyLink}
@@ -119,8 +155,7 @@ export function PortalShell({ activeTab, onTabChange, companyName, children, pub
       )}
 
       {!isPlacesTab ? (
-        <Content className={isChat ? kiosk.chatMain : kiosk.section}
-          onPointerDown={() => setMenuOpen(false)} onFocus={() => setMenuOpen(false)}>
+        <Content className={isChat ? kiosk.chatMain : kiosk.section} {...closeOnContent}>
           {isChat ? children : (
             <PublicEvents companyName={companyName} events={currentAgenda?.events ?? []}
               publicSlug={previewTheme ? undefined : publicSlug}
@@ -128,11 +163,10 @@ export function PortalShell({ activeTab, onTabChange, companyName, children, pub
           )}
         </Content>
       ) : (
-        <div className={cn(kiosk.section, styles.mapContent)}
-          onPointerDown={() => setMenuOpen(false)} onFocus={() => setMenuOpen(false)}>
+        <div className={cn(kiosk.section, styles.mapContent)} {...closeOnContent}>
           <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-4 border-b border-border bg-background pb-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[calc(1rem+env(safe-area-inset-top))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] max-lg:gap-y-2 max-lg:pb-2 max-lg:pt-[calc(0.5rem+env(safe-area-inset-top))]">
             <EchoMindBrand className="text-lg leading-6 lg:hidden" />
-            <div className="col-span-2 min-w-0 space-y-1 lg:col-span-1 max-lg:space-y-0">
+            <div className={cn(styles.institution, "col-span-2 min-w-0 space-y-1 lg:col-span-1 max-lg:space-y-0")}>
               <p className="text-xs leading-4 font-medium text-muted-foreground max-lg:hidden">Portal do estudante</p>
               <p className="text-2xl leading-8 font-[650] tracking-[-0.7px] [overflow-wrap:anywhere] max-lg:text-base max-lg:leading-5">{companyName}</p>
             </div>
@@ -146,7 +180,8 @@ export function PortalShell({ activeTab, onTabChange, companyName, children, pub
             <section className={styles.mapPanel} aria-labelledby="places-title">
               <h2 id="places-title" className="sr-only">Locais do campus</h2>
               {publicSlug ? (
-                <PublicCampusNavigator publicSlug={publicSlug} directoryTarget={placesDirectory} map={map} />
+                <PublicCampusNavigator publicSlug={publicSlug} directoryTarget={placesDirectory} map={map}
+                  preview={Boolean(previewTheme)} />
               ) : (
                 <p role={unavailable ? "alert" : "status"} className="p-4">{unavailable || "Carregando mapa do campus…"}</p>
               )}

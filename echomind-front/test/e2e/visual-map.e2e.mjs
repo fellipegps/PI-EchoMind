@@ -68,6 +68,26 @@ test("o mapa e o link do QR abrem a mesma ficha com fotos e identificação do b
   await expect(local).toBeVisible();
 });
 
+test("no celular a busca fica na base da maquete e os laboratórios acompanham o bloco", async ({ page }) => {
+  await page.setViewportSize({ width: 567, height: 1170 });
+  const anapolis = { ...campus, model_key: "anapolis", center_lat: -16.294, center_lng: -48.944 };
+  await page.route("**/public/ds04-fixture/geo-campus", (route) => route.fulfill({
+    json: { campuses: [anapolis], buildings: [], landmarks: [], spaces: [] },
+  }));
+  await page.goto(`/p/${slug}?tab=locais`, { waitUntil: "domcontentloaded" });
+  const directory = page.getByRole("complementary", { name: "Destinos do campus" });
+  const block = (name) => directory.getByRole("button", { name, exact: true });
+  await expect(block("Bloco A")).toHaveAttribute("aria-pressed", "true");
+  await expect(block("Bloco A")).toBeInViewport({ ratio: 1 });
+  await expect(directory.getByText(/Laboratório 12/)).not.toBeInViewport();
+  expect((await directory.boundingBox()).y).toBeGreaterThan(950);
+  await block("Bloco B1").click();
+  await expect(block("Bloco B1")).toHaveAttribute("aria-pressed", "true");
+  await expect(directory.getByText(/Laboratório 09/)).toBeInViewport();
+  await expect(directory.getByRole("link", { name: "Ver ficha de Bloco B1" }))
+    .toHaveAttribute("href", `/p/${slug}/locais/mapa/bloco-b1`);
+});
+
 test("bloco vinculado e ponto cadastrado exibem as mesmas fotos na maquete e no satélite", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 900 });
